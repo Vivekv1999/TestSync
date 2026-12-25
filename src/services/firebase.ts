@@ -9,6 +9,7 @@ import {
 } from '@react-native-firebase/auth';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -192,6 +193,22 @@ export const FirebaseService = {
     );
   },
 
+  async deleteCampaign(campaignId: string): Promise<void> {
+    const testersSnap = await getDocs(
+      collection(db(), 'campaigns', campaignId, 'testers'),
+    );
+    const feedbackSnap = await getDocs(
+      collection(db(), 'campaigns', campaignId, 'feedback'),
+    );
+
+    const batch = writeBatch(db());
+    testersSnap.docs.forEach(d => batch.delete(d.ref));
+    feedbackSnap.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+
+    await deleteDoc(doc(db(), 'campaigns', campaignId));
+  },
+
   async updateCampaignRule(
     campaignId: string,
     patch: Partial<
@@ -334,6 +351,22 @@ export const FirebaseService = {
       },
       {merge: true},
     );
+  },
+
+  async deleteCampaign(campaignId: string): Promise<void> {
+    const testersSnap = await getDocs(
+      collection(db(), 'campaigns', campaignId, 'testers'),
+    );
+    const feedbackSnap = await getDocs(
+      collection(db(), 'campaigns', campaignId, 'feedback'),
+    );
+
+    const batch = writeBatch(db());
+    testersSnap.docs.forEach(d => batch.delete(d.ref));
+    feedbackSnap.docs.forEach(d => batch.delete(d.ref));
+    await batch.commit();
+
+    await deleteDoc(doc(db(), 'campaigns', campaignId));
   },
 
   async submitFeedback(

@@ -281,6 +281,37 @@ const CampaignAccordionItem: React.FC<{
     await Share.share({message: report});
   };
 
+  const handleDeleteCampaign = () => {
+    showDialog({
+      title: 'Delete Campaign?',
+      message: `This will permanently delete "${campaign.appName}" and immediately stop tracking on all testers' phones.`,
+      tone: 'warning',
+      buttons: [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await FirebaseService.deleteCampaign(campaign.id);
+              showDialog({
+                title: 'Deleted',
+                message: `"${campaign.appName}" has been deleted.`,
+                tone: 'success',
+              });
+            } catch (e: any) {
+              showDialog({
+                title: 'Delete Failed',
+                message: e?.message ?? 'Could not delete campaign.',
+                tone: 'error',
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
+
   const openFilteredTesters = (filter: TesterFilter) => {
     setTesterFilter(filter);
     setInnerTab('testers');
@@ -458,6 +489,11 @@ const CampaignAccordionItem: React.FC<{
                   style={styles.secondaryBtn}
                   onPress={handleExportReport}>
                   <Text style={styles.secondaryBtnText}>Export</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.deleteBtn}
+                  onPress={handleDeleteCampaign}>
+                  <Text style={styles.deleteBtnText}>Delete</Text>
                 </TouchableOpacity>
               </View>
 
@@ -974,6 +1010,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   secondaryBtnText: {color: colors.text, fontSize: 12.5, fontWeight: '700'},
+  deleteBtn: {
+    flex: 0.7,
+    backgroundColor: colors.dangerBg,
+    borderRadius: 9,
+    paddingVertical: 9,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  deleteBtnText: {color: colors.danger, fontSize: 12.5, fontWeight: '700'},
   editBox: {
     marginTop: 10,
     padding: 12,

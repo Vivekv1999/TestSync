@@ -32,7 +32,7 @@ const DialogContext = createContext<DialogContextValue | null>(null);
 const TONE_META: Record<DialogTone, {label: string; bg: string; fg: string}> = {
   info: {label: 'INFO', bg: colors.primarySoft, fg: colors.primary},
   success: {label: 'SUCCESS', bg: colors.successBg, fg: colors.success},
-  warning: {label: 'NOTICE', bg: colors.warningBg, fg: colors.warning},
+  warning: {label: 'WARNING', bg: colors.warningBg, fg: colors.warning},
   error: {label: 'ERROR', bg: colors.dangerBg, fg: colors.danger},
 };
 

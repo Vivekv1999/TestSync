@@ -1,0 +1,853 @@
+import React, {useEffect, useState} from 'react';
+import {
+  Alert,
+  Linking,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import {useApp} from '../context/AppContext';
+import {TestSyncNative} from '../native/TestSyncNative';
+import {Campaign, RuleStatusSnapshot} from '../types/models';
+import {colors} from '../theme/colors';
+import {
+  formatDuration,
+  formatTimeHM,
+  getDateRangeKeys,
+  todayDateKey,
+} from '../utils/format';
+
+const defaultSnapshotForCampaign = (c: Campaign): RuleStatusSnapshot => ({
+  dateKey: todayDateKey(),
+  state: 'IDLE',
+  skipUsedToday: false,
+  snoozeUntilMs: 0,
+  usedMs: 0,
+  targetMs: (c.dailyMinutes || 2) * 60 * 1000,
+  triggeredAtMs: 0,
+  completedAtMs: 0,
+  permissionRevoked: false,
+});
+
+export const TesterScreen: React.FC = () => {
+  const {
+    joinedCampaigns,
+    ruleStatusesByCampaign,
+    allCorePermissionsGranted,
+    selectActiveCampaign,
+    joinCampaign,
+  } = useApp();
+
+  const [inviteCode, setInviteCode] = useState('');
+  const [joining, setJoining] = useState(false);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  const handleJoin = async () => {
+    const code = inviteCode.trim().toUpperCase();
+    if (code.length < 4) {
+      Alert.alert('Enter code', 'Enter the 6-character invite code shared by the developer.');
+      return;
+    }
+
+    Alert.alert(
+      'Join Beta Test',
+      'Test Sync will track your daily minutes on the target app and show a medium-strict reminder overlay (with a 1-time 5-min skip).\n\nCalls, SMS, emergency dialer, and Android Settings always stay unlocked. You can leave anytime.',
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Agree & Join',
+          onPress: async () => {
+            setJoining(true);
+            try {
+              const joined = await joinCampaign(code);
+              setInviteCode('');
+              setExpandedId(joined.id);
+              Alert.alert('Joined!', 'Install or open the test app shown on your screen.');
+            } catch (e: any) {
+              Alert.alert('Could not join', e?.message ?? 'Check the invite code.');
+            } finally {
+              setJoining(false);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const doneCount = joinedCampaigns.filter(
+    c => ruleStatusesByCampaign[c.id]?.state === 'COMPLETED',
+  ).length;
+  const notDoneCount = Math.max(0, joinedCampaigns.length - doneCount);
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {/* Join by invite code */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Join a Closed Test</Text>
+        <View style={styles.joinRow}>
+          <TextInput
+            style={[styles.input, styles.joinInput]}
+            placeholder="Invite code (e.g. A7K2M9)"
+            placeholderTextColor={colors.textSubtle}
+            value={inviteCode}
+            onChangeText={t => setInviteCode(t.toUpperCase())}
+            autoCapitalize="characters"
+            maxLength={8}
+          />
+          <TouchableOpacity
+            style={styles.joinBtn}
+            onPress={handleJoin}
+            disabled={joining}>
+            <Text style={styles.joinBtnText}>{joining ? '...' : 'Join'}</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {joinedCampaigns.length > 0 && !allCorePermissionsGranted && (
+        <View style={styles.alertBanner}>
+          <Text style={styles.alertText}>
+            ⚠ Required permissions are OFF. Open the Permissions tab so your daily
+            minutes can be counted.
+          </Text>
+        </View>
+      )}
+
+      {joinedCampaigns.length > 0 && (
+        <View style={styles.overviewCard}>
+          <Text style={styles.overviewTitle}>Today's Testing Overview</Text>
+          <View style={styles.overviewGrid}>
+            <View style={styles.overviewStat}>
+              <Text style={[styles.overviewVal, {color: colors.text}]}>
+                {joinedCampaigns.length}
+              </Text>
+              <Text style={styles.overviewLbl}>Joined Apps</Text>
+            </View>
+            <View style={styles.overviewStat}>
+              <Text style={[styles.overviewVal, {color: colors.success}]}>
+                {doneCount}
+              </Text>
+              <Text style={styles.overviewLbl}>Done Today</Text>
+            </View>
+            <View
+              style={[
+                styles.overviewStat,
+                notDoneCount > 0 && {
+                  backgroundColor: colors.warningBg,
+                  borderColor: '#FDE68A',
+                },
+              ]}>
+              <Text
+                style={[
+                  styles.overviewVal,
+                  {color: notDoneCount > 0 ? colors.warning : colors.textMuted},
+                ]}>
+                {notDoneCount}
+              </Text>
+              <Text style={styles.overviewLbl}>Not Done</Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {joinedCampaigns.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>No active test joined yet</Text>
+          <Text style={styles.emptyText}>
+            Ask the developer for their 6-character invite code and enter it above. Test
+            Sync will show you the exact app to install and track for 14 days.
+          </Text>
+        </View>
+      ) : (
+        joinedCampaigns.map(campaign => {
+          const status =
+            ruleStatusesByCampaign[campaign.id] ?? defaultSnapshotForCampaign(campaign);
+          const isOpen = expandedId === campaign.id;
+          return (
+            <TesterCampaignAccordion
+              key={campaign.id}
+              campaign={campaign}
+              status={status}
+              expanded={isOpen}
+              onToggle={() => {
+                const nextOpen = !isOpen;
+                setExpandedId(nextOpen ? campaign.id : null);
+                if (nextOpen) {
+                  selectActiveCampaign(campaign).catch(() => {});
+                }
+              }}
+            />
+          );
+        })
+      )}
+    </ScrollView>
+  );
+};
+
+const TesterCampaignAccordion: React.FC<{
+  campaign: Campaign;
+  status: RuleStatusSnapshot;
+  expanded: boolean;
+  onToggle: () => void;
+}> = ({campaign, status, expanded, onToggle}) => {
+  const {
+    leaveCampaign,
+    triggerSkipOnce,
+    triggerRuleNow,
+    openTargetApp,
+    submitFeedback,
+    refreshRuleStatus,
+  } = useApp();
+
+  const [installed, setInstalled] = useState<boolean>(
+    status.targetInstalled ?? false,
+  );
+  const [fbCategory, setFbCategory] = useState<'OK' | 'BUG' | 'IDEA'>('OK');
+  const [fbText, setFbText] = useState('');
+  const [sendingFb, setSendingFb] = useState(false);
+  const [nowMs, setNowMs] = useState(Date.now());
+
+  const checkInstalled = async () => {
+    const res = await TestSyncNative.isAppInstalled(campaign.packageName);
+    setInstalled(res);
+  };
+
+  useEffect(() => {
+    checkInstalled().catch(() => {});
+  }, [campaign.packageName, expanded]);
+
+  useEffect(() => {
+    if (status.targetInstalled !== undefined) {
+      setInstalled(status.targetInstalled);
+    }
+  }, [status.targetInstalled]);
+
+  useEffect(() => {
+    if (status.state !== 'SNOOZED') return;
+    const id = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [status.state]);
+
+  const today = todayDateKey();
+  const dateKeys = getDateRangeKeys(campaign.startDate, campaign.durationDays);
+  const todayIdx = dateKeys.indexOf(today);
+  const dayNumber =
+    today < campaign.startDate
+      ? 0
+      : today > campaign.endDate
+      ? campaign.durationDays
+      : todayIdx >= 0
+      ? todayIdx + 1
+      : 1;
+  const daysLeft =
+    today > campaign.endDate
+      ? 0
+      : today < campaign.startDate
+      ? campaign.durationDays
+      : Math.max(0, campaign.durationDays - dayNumber);
+
+  const isDoneToday = status.state === 'COMPLETED';
+  const progressPct =
+    status.targetMs > 0
+      ? Math.min(100, Math.round((status.usedMs / status.targetMs) * 100))
+      : 0;
+  const snoozeLeftMs = Math.max(0, status.snoozeUntilMs - nowMs);
+  const canSkipManually =
+    status.state !== 'COMPLETED' &&
+    status.state !== 'STRICT_LOCK' &&
+    !status.skipUsedToday;
+
+  const headerStatus = isDoneToday
+    ? {label: '✓ DONE', bg: colors.successBg, fg: colors.success}
+    : status.state === 'STRICT_LOCK'
+    ? {label: 'LOCKED • NOT DONE', bg: colors.dangerBg, fg: colors.danger}
+    : {label: 'NOT DONE', bg: colors.warningBg, fg: colors.warning};
+
+  const handleOpenPlayStore = async () => {
+    const url =
+      campaign.playStoreUrl ||
+      `https://play.google.com/store/apps/details?id=${campaign.packageName}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      Alert.alert('Cannot open link', url);
+    }
+  };
+
+  const handleSkip = async () => {
+    const granted = await triggerSkipOnce();
+    if (!granted) {
+      Alert.alert('Skip already used', 'You already used your 1-time skip today.');
+    }
+  };
+
+  const handleLeave = () => {
+    Alert.alert(
+      'Leave campaign?',
+      `Leaving "${campaign.appName}" stops reminders on your phone and alerts the developer.`,
+      [
+        {text: 'Stay', style: 'cancel'},
+        {
+          text: 'Leave',
+          style: 'destructive',
+          onPress: () => leaveCampaign(campaign.id),
+        },
+      ],
+    );
+  };
+
+  const handleSendFeedback = async () => {
+    if (!fbText.trim()) {
+      Alert.alert('Write a note', 'Add a quick note about what you tested today.');
+      return;
+    }
+    setSendingFb(true);
+    try {
+      await submitFeedback(campaign.id, fbCategory, fbText);
+      setFbText('');
+      Alert.alert('Sent!', 'Your feedback was added to the developer dashboard.');
+    } catch (e: any) {
+      Alert.alert('Error', e?.message ?? 'Could not send feedback.');
+    } finally {
+      setSendingFb(false);
+    }
+  };
+
+  return (
+    <View
+      style={[
+        styles.accordionCard,
+        !isDoneToday && styles.accordionCardPending,
+        expanded && styles.accordionCardOpen,
+      ]}>
+      <TouchableOpacity
+        style={styles.accordionHeader}
+        activeOpacity={0.75}
+        onPress={onToggle}>
+        <View style={{flex: 1, marginRight: 10}}>
+          <View style={styles.headerTitleRow}>
+            <Text style={styles.appName} numberOfLines={1}>
+              {campaign.appName}
+            </Text>
+            <View style={[styles.stateBadge, {backgroundColor: headerStatus.bg}]}>
+              <Text style={[styles.stateBadgeText, {color: headerStatus.fg}]}>
+                {headerStatus.label}
+              </Text>
+            </View>
+          </View>
+
+          <View style={styles.headerMetricsRow}>
+            <View style={styles.headerMetricPill}>
+              <Text style={styles.headerMetricText}>
+                Today:{' '}
+                <Text style={styles.headerMetricStrong}>
+                  {formatDuration(status.usedMs)}
+                </Text>{' '}
+                / {formatDuration(status.targetMs)}
+              </Text>
+            </View>
+            <View style={styles.headerMetricPill}>
+              <Text style={styles.headerMetricText}>
+                <Text style={styles.headerMetricStrong}>{daysLeft}d</Text> left
+              </Text>
+            </View>
+            <View
+              style={[
+                styles.headerMetricPill,
+                !installed && {
+                  backgroundColor: colors.dangerBg,
+                  borderColor: '#FECACA',
+                },
+              ]}>
+              <Text
+                style={[
+                  styles.headerMetricText,
+                  !installed && {color: colors.danger, fontWeight: '700'},
+                ]}>
+                {installed ? 'Installed' : 'Not Installed'}
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <Text style={styles.chevron}>{expanded ? '▲' : '▼'}</Text>
+      </TouchableOpacity>
+
+      {expanded && (
+        <View style={styles.accordionBody}>
+          <Text style={styles.eyebrow}>
+            DAY {dayNumber} OF {campaign.durationDays} • {campaign.packageName}
+          </Text>
+
+          <View
+            style={[
+              styles.installBox,
+              {
+                backgroundColor: installed ? colors.successBg : colors.warningBg,
+                borderColor: installed ? '#A7F3D0' : '#FDE68A',
+              },
+            ]}>
+            <View style={{flex: 1}}>
+              <Text
+                style={[
+                  styles.installTitle,
+                  {color: installed ? colors.success : colors.warning},
+                ]}>
+                {installed
+                  ? '✓ Installed on this phone'
+                  : 'Not installed on this phone yet'}
+              </Text>
+              <Text style={styles.installSub}>
+                {installed
+                  ? `Keep installed through ${campaign.endDate} (${campaign.durationDays} days).`
+                  : 'Step 1: Tap Install below to opt in on Google Play and download this app.'}
+              </Text>
+            </View>
+            {!installed && (
+              <TouchableOpacity
+                style={styles.refreshMiniBtn}
+                onPress={checkInstalled}>
+                <Text style={styles.refreshMiniText}>↻</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+
+          {!installed ? (
+            <TouchableOpacity
+              style={[styles.primaryBtn, {backgroundColor: colors.warning}]}
+              onPress={handleOpenPlayStore}>
+              <Text style={styles.primaryBtnText}>
+                Install {campaign.appName} on Play Store
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={() => openTargetApp(campaign)}>
+              <Text style={styles.primaryBtnText}>Open {campaign.appName}</Text>
+            </TouchableOpacity>
+          )}
+
+          <View style={styles.divider} />
+          <Text style={styles.ruleSummary}>
+            Daily goal: {campaign.dailyMinutes} min • Deadline{' '}
+            {formatTimeHM(campaign.triggerHour, campaign.triggerMinute)}
+            {campaign.triggerOnFirstUnlock ? ' (or first unlock)' : ''}
+          </Text>
+
+          {campaign.dailyMission ? (
+            <View style={styles.missionBox}>
+              <Text style={styles.missionLabel}>Today's test task</Text>
+              <Text style={styles.missionText}>{campaign.dailyMission}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.progressTrack}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  width: `${progressPct}%`,
+                  backgroundColor: isDoneToday ? colors.success : colors.primary,
+                },
+              ]}
+            />
+          </View>
+          <View style={styles.progressMeta}>
+            <Text style={styles.progressText}>
+              {formatDuration(status.usedMs)} / {formatDuration(status.targetMs)}
+            </Text>
+            <Text style={styles.progressText}>{progressPct}%</Text>
+          </View>
+
+          {status.state === 'SNOOZED' && (
+            <View style={styles.snoozeBox}>
+              <Text style={styles.snoozeText}>
+                ⏱{' '}
+                {status.urgentPauseUsedToday
+                  ? `Urgent pause (${status.urgentPauseReason || 'Urgent'})`
+                  : 'Strict lock starts'}{' '}
+                in {formatDuration(snoozeLeftMs)}
+              </Text>
+            </View>
+          )}
+
+          <View style={styles.rowButtons}>
+            {canSkipManually && (
+              <TouchableOpacity style={styles.skipBtn} onPress={handleSkip}>
+                <Text style={styles.skipBtnText}>
+                  Skip once ({campaign.snoozeMinutes || 5}m)
+                </Text>
+              </TouchableOpacity>
+            )}
+            <TouchableOpacity style={styles.ghostBtn} onPress={refreshRuleStatus}>
+              <Text style={styles.ghostBtnText}>↻ Sync Progress</Text>
+            </TouchableOpacity>
+          </View>
+
+          {!isDoneToday && (
+            <TouchableOpacity style={styles.testTriggerBtn} onPress={triggerRuleNow}>
+              <Text style={styles.testTriggerText}>Preview Lock Screen Overlay</Text>
+            </TouchableOpacity>
+          )}
+
+          <View style={styles.dayStripWrap}>
+            <Text style={styles.dayStripLabel}>
+              Schedule ({campaign.startDate} → {campaign.endDate})
+            </Text>
+            <View style={styles.dayStrip}>
+              {dateKeys.map((dk, i) => {
+                const isToday = dk === today;
+                const isDoneDot = isToday && isDoneToday;
+                const isPast = dk < today;
+                return (
+                  <View
+                    key={dk}
+                    style={[
+                      styles.dayDot,
+                      isDoneDot && {
+                        backgroundColor: colors.success,
+                        borderColor: colors.success,
+                      },
+                      isToday && !isDoneDot && {
+                        borderColor: colors.primary,
+                        borderWidth: 2,
+                      },
+                      isPast && {backgroundColor: colors.surfaceAlt},
+                    ]}>
+                    <Text
+                      style={[
+                        styles.dayDotText,
+                        isDoneDot && {color: '#FFFFFF'},
+                        isToday && !isDoneDot && {color: colors.primary},
+                      ]}>
+                      {i + 1}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.subSection}>
+            <Text style={styles.cardTitle}>Send Daily Feedback</Text>
+            <View style={styles.catRow}>
+              {(['OK', 'BUG', 'IDEA'] as const).map(cat => (
+                <TouchableOpacity
+                  key={cat}
+                  style={[styles.catBtn, fbCategory === cat && styles.catBtnActive]}
+                  onPress={() => setFbCategory(cat)}>
+                  <Text
+                    style={[
+                      styles.catBtnText,
+                      fbCategory === cat && styles.catBtnTextActive,
+                    ]}>
+                    {cat === 'OK' ? 'Working' : cat === 'BUG' ? 'Bug' : 'Idea'}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="What did you test today?"
+              placeholderTextColor={colors.textSubtle}
+              value={fbText}
+              onChangeText={setFbText}
+              multiline
+            />
+            <TouchableOpacity
+              style={styles.secondaryBtn}
+              onPress={handleSendFeedback}
+              disabled={sendingFb}>
+              <Text style={styles.secondaryBtnText}>
+                {sendingFb ? 'Sending...' : 'Send Feedback'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <TouchableOpacity style={styles.leaveBtn} onPress={handleLeave}>
+            <Text style={styles.leaveText}>Leave Campaign</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+    </View>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {flex: 1, backgroundColor: colors.bg},
+  content: {padding: 16, paddingBottom: 36},
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 12,
+  },
+  cardTitle: {color: colors.text, fontSize: 15.5, fontWeight: '700', marginBottom: 10},
+  joinRow: {flexDirection: 'row', gap: 8},
+  input: {
+    backgroundColor: colors.bg,
+    color: colors.text,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  joinInput: {flex: 1, letterSpacing: 1, fontWeight: '700'},
+  joinBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingHorizontal: 18,
+    justifyContent: 'center',
+  },
+  joinBtnText: {color: '#FFFFFF', fontWeight: '700', fontSize: 14},
+  overviewCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 12,
+  },
+  overviewTitle: {
+    color: colors.textMuted,
+    fontSize: 11.5,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  overviewGrid: {flexDirection: 'row', gap: 8},
+  overviewStat: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  overviewVal: {fontSize: 19, fontWeight: '800'},
+  overviewLbl: {color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600'},
+  emptyCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    padding: 22,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  emptyTitle: {color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: 6},
+  emptyText: {color: colors.textMuted, fontSize: 13.5, lineHeight: 20},
+  alertBanner: {
+    backgroundColor: colors.warningBg,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    marginBottom: 12,
+  },
+  alertText: {color: '#92400E', fontSize: 12.5, fontWeight: '600'},
+  accordionCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 12,
+    overflow: 'hidden',
+  },
+  accordionCardPending: {
+    borderColor: '#FCD34D',
+  },
+  accordionCardOpen: {
+    borderColor: colors.primary,
+  },
+  accordionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 14,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  appName: {color: colors.text, fontSize: 17, fontWeight: '800', flexShrink: 1},
+  stateBadge: {paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6},
+  stateBadgeText: {fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4},
+  headerMetricsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
+  },
+  headerMetricPill: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  headerMetricText: {color: colors.textMuted, fontSize: 11.5},
+  headerMetricStrong: {color: colors.text, fontWeight: '700'},
+  chevron: {color: colors.textMuted, fontSize: 13, fontWeight: '700'},
+  accordionBody: {
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+    padding: 14,
+    paddingTop: 12,
+  },
+  eyebrow: {color: colors.primary, fontSize: 11, fontWeight: '700'},
+  installBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 11,
+    marginTop: 10,
+    marginBottom: 12,
+    gap: 8,
+  },
+  installTitle: {fontSize: 13, fontWeight: '700'},
+  installSub: {color: colors.textMuted, fontSize: 12, marginTop: 2, lineHeight: 17},
+  refreshMiniBtn: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    width: 34,
+    height: 34,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  refreshMiniText: {color: colors.text, fontSize: 16, fontWeight: '700'},
+  primaryBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 10,
+    paddingVertical: 13,
+    alignItems: 'center',
+  },
+  primaryBtnText: {color: '#FFFFFF', fontSize: 15, fontWeight: '700'},
+  divider: {height: 1, backgroundColor: colors.border, marginVertical: 14},
+  ruleSummary: {color: colors.textMuted, fontSize: 13},
+  missionBox: {
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    padding: 10,
+    marginTop: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  missionLabel: {color: colors.textSubtle, fontSize: 11, fontWeight: '700', marginBottom: 2},
+  missionText: {color: colors.text, fontSize: 13},
+  progressTrack: {
+    height: 9,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 8,
+    overflow: 'hidden',
+    marginTop: 12,
+  },
+  progressFill: {height: '100%', borderRadius: 8},
+  progressMeta: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 6,
+    marginBottom: 12,
+  },
+  progressText: {color: colors.textMuted, fontSize: 12.5, fontWeight: '600'},
+  snoozeBox: {
+    backgroundColor: colors.warningBg,
+    padding: 10,
+    borderRadius: 10,
+    marginBottom: 10,
+    alignItems: 'center',
+  },
+  snoozeText: {color: '#92400E', fontWeight: '700', fontSize: 13},
+  rowButtons: {flexDirection: 'row', gap: 8},
+  skipBtn: {
+    flex: 1,
+    backgroundColor: colors.warningBg,
+    borderWidth: 1,
+    borderColor: '#FDE68A',
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  skipBtnText: {color: '#92400E', fontSize: 13, fontWeight: '700'},
+  ghostBtn: {
+    flex: 1,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  ghostBtnText: {color: colors.text, fontSize: 13, fontWeight: '600'},
+  testTriggerBtn: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  testTriggerText: {color: colors.textMuted, fontSize: 12.5, fontWeight: '600'},
+  dayStripWrap: {marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border},
+  dayStripLabel: {color: colors.textSubtle, fontSize: 11.5, fontWeight: '600', marginBottom: 8},
+  dayStrip: {flexDirection: 'row', flexWrap: 'wrap', gap: 5},
+  dayDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayDotText: {fontSize: 10.5, fontWeight: '700', color: colors.textMuted},
+  subSection: {
+    marginTop: 16,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  catRow: {flexDirection: 'row', gap: 8, marginBottom: 10},
+  catBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    backgroundColor: colors.bg,
+  },
+  catBtnActive: {backgroundColor: colors.primary, borderColor: colors.primary},
+  catBtnText: {color: colors.textMuted, fontSize: 13, fontWeight: '600'},
+  catBtnTextActive: {color: '#FFFFFF'},
+  textArea: {minHeight: 70, textAlignVertical: 'top', marginBottom: 10},
+  secondaryBtn: {
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+  },
+  secondaryBtnText: {color: colors.text, fontWeight: '700', fontSize: 14},
+  leaveBtn: {
+    marginTop: 14,
+    paddingVertical: 12,
+    alignItems: 'center',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: colors.dangerBg,
+  },
+  leaveText: {color: colors.danger, fontSize: 13, fontWeight: '700'},
+});

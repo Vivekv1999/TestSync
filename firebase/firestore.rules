@@ -1,0 +1,51 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(ownerUid) {
+      return signedIn() && request.auth.uid == ownerUid;
+    }
+
+    match /users/{uid} {
+      allow read, write: if isOwner(uid);
+
+      match /memberships/{campaignId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    match /campaigns/{campaignId} {
+      // Signed-in users can read campaigns (needed to look up by inviteCode and load rules)
+      allow read: if signedIn();
+
+      // Only the creator can create or delete their campaign
+      allow create: if signedIn() && request.resource.data.ownerUid == request.auth.uid;
+      allow delete: if isOwner(resource.data.ownerUid);
+
+      // Owner can update any campaign rule field; joining testers may only bump testerCount
+      allow update: if isOwner(resource.data.ownerUid) || (
+        signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['testerCount'])
+      );
+
+      match /testers/{testerUid} {
+        // Tester can read/write their own record; campaign owner can read all testers
+        allow read: if isOwner(testerUid)
+          || isOwner(get(/databases/$(database)/documents/campaigns/$(campaignId)).data.ownerUid);
+        allow create, update: if isOwner(testerUid);
+        allow delete: if isOwner(testerUid)
+          || isOwner(get(/databases/$(database)/documents/campaigns/$(campaignId)).data.ownerUid);
+      }
+
+      match /feedback/{feedbackId} {
+        allow read: if signedIn();
+        allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+        allow delete: if isOwner(resource.data.uid)
+          || isOwner(get(/databases/$(database)/documents/campaigns/$(campaignId)).data.ownerUid);
+      }
+    }
+  }
+}

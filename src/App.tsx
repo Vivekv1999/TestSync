@@ -113,6 +113,7 @@ const MainShell: React.FC = () => {
 
       <View style={styles.tabBar}>
         <TabButton
+          icon="tester"
           label="My Test"
           active={activeTab === 'tester'}
           onPress={() => {
@@ -122,6 +123,7 @@ const MainShell: React.FC = () => {
         />
         {canSwitchToDeveloper && (
           <TabButton
+            icon="developer"
             label="Campaigns"
             active={activeTab === 'developer'}
             onPress={() => {
@@ -131,7 +133,8 @@ const MainShell: React.FC = () => {
           />
         )}
         <TabButton
-          label={allCorePermissionsGranted ? 'Permissions' : 'Permissions •'}
+          icon="permissions"
+          label="Permissions"
           active={activeTab === 'permissions'}
           alert={!allCorePermissionsGranted}
           onPress={() => setTab('permissions')}
@@ -141,25 +144,76 @@ const MainShell: React.FC = () => {
   );
 };
 
+type TabIconType = 'tester' | 'developer' | 'permissions';
+
+const TabIcon: React.FC<{type: TabIconType; color: string; alert?: boolean}> = ({
+  type,
+  color,
+  alert,
+}) => {
+  if (type === 'developer') {
+    return (
+      <View style={styles.iconWrap}>
+        <View style={styles.gridRow}>
+          <View style={[styles.gridCell, {backgroundColor: color}]} />
+          <View style={[styles.gridCell, {backgroundColor: color}]} />
+        </View>
+        <View style={styles.gridRow}>
+          <View style={[styles.gridCell, {backgroundColor: color}]} />
+          <View style={[styles.gridCell, {backgroundColor: color, opacity: 0.55}]} />
+        </View>
+      </View>
+    );
+  }
+
+  if (type === 'permissions') {
+    return (
+      <View style={styles.iconWrap}>
+        <View style={[styles.lockShackle, {borderColor: color}]} />
+        <View style={[styles.lockBody, {backgroundColor: color}]} />
+        {alert && <View style={styles.alertDot} />}
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.iconWrap}>
+      <View style={[styles.checkCircle, {borderColor: color}]}>
+        <View style={[styles.checkMark, {borderColor: color}]} />
+      </View>
+    </View>
+  );
+};
+
 const TabButton: React.FC<{
+  icon: TabIconType;
   label: string;
   active: boolean;
   alert?: boolean;
   onPress: () => void;
-}> = ({label, active, alert, onPress}) => (
-  <TouchableOpacity
-    style={[styles.tabItem, active && styles.tabItemActive]}
-    onPress={onPress}>
-    <Text
-      style={[
-        styles.tabLabel,
-        active && styles.tabLabelActive,
-        alert && !active && {color: colors.warning},
-      ]}>
-      {label}
-    </Text>
-  </TouchableOpacity>
-);
+}> = ({icon, label, active, alert, onPress}) => {
+  const tint = active
+    ? colors.primary
+    : alert
+    ? colors.warning
+    : colors.textMuted;
+  return (
+    <TouchableOpacity
+      style={[styles.tabItem, active && styles.tabItemActive]}
+      onPress={onPress}
+      activeOpacity={0.75}>
+      <TabIcon type={icon} color={tint} alert={alert} />
+      <Text
+        style={[
+          styles.tabLabel,
+          {color: tint},
+          active && styles.tabLabelActive,
+        ]}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+};
 
 export default function App() {
   return (
@@ -222,17 +276,68 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    gap: 8,
+    paddingTop: 6,
+    paddingBottom: 6,
+    paddingHorizontal: 10,
+    gap: 6,
   },
   tabItem: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: 6,
     borderRadius: 10,
     alignItems: 'center',
+    justifyContent: 'center',
+    gap: 3,
   },
   tabItemActive: {backgroundColor: colors.primarySoft},
-  tabLabel: {color: colors.textMuted, fontSize: 13.5, fontWeight: '700'},
-  tabLabelActive: {color: colors.primary},
+  tabLabel: {color: colors.textMuted, fontSize: 11, fontWeight: '600'},
+  tabLabelActive: {color: colors.primary, fontWeight: '700'},
+  iconWrap: {
+    width: 22,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gridRow: {flexDirection: 'row', gap: 2.5, marginVertical: 1},
+  gridCell: {width: 7, height: 7, borderRadius: 2},
+  checkCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkMark: {
+    width: 8,
+    height: 4.5,
+    borderLeftWidth: 2,
+    borderBottomWidth: 2,
+    transform: [{rotate: '-45deg'}, {translateY: -1}],
+  },
+  lockShackle: {
+    width: 10,
+    height: 7,
+    borderTopLeftRadius: 5,
+    borderTopRightRadius: 5,
+    borderWidth: 2,
+    borderBottomWidth: 0,
+    marginBottom: -1,
+  },
+  lockBody: {
+    width: 15,
+    height: 10,
+    borderRadius: 3,
+  },
+  alertDot: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: colors.warning,
+    borderWidth: 1,
+    borderColor: colors.surface,
+  },
 });

@@ -1,6 +1,5 @@
 import React, {useEffect, useState} from 'react';
 import {
-  Alert,
   Linking,
   ScrollView,
   StyleSheet,
@@ -10,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import {useApp} from '../context/AppContext';
+import {useDialog} from '../components/AppDialog';
 import {TestSyncNative} from '../native/TestSyncNative';
 import {Campaign, RuleStatusSnapshot} from '../types/models';
 import {colors} from '../theme/colors';
@@ -40,6 +40,7 @@ export const TesterScreen: React.FC = () => {
     selectActiveCampaign,
     joinCampaign,
   } = useApp();
+  const {showDialog} = useDialog();
 
   const [inviteCode, setInviteCode] = useState('');
   const [joining, setJoining] = useState(false);
@@ -48,14 +49,20 @@ export const TesterScreen: React.FC = () => {
   const handleJoin = async () => {
     const code = inviteCode.trim().toUpperCase();
     if (code.length < 4) {
-      Alert.alert('Enter code', 'Enter the 6-character invite code shared by the developer.');
+      showDialog({
+        title: 'Enter Invite Code',
+        message: 'Enter the 6-character invite code shared by the developer.',
+        tone: 'warning',
+      });
       return;
     }
 
-    Alert.alert(
-      'Join Beta Test',
-      'Test Sync will track your daily minutes on the target app and show a medium-strict reminder overlay (with a 1-time 5-min skip).\n\nCalls, SMS, emergency dialer, and Android Settings always stay unlocked. You can leave anytime.',
-      [
+    showDialog({
+      title: 'Join Beta Test',
+      message:
+        'Test Sync will track your daily minutes on the target app and show a reminder overlay (with a 1-time 5-min skip).\n\nCalls, SMS, emergency dialer, and Settings always stay unlocked. You can leave anytime.',
+      tone: 'info',
+      buttons: [
         {text: 'Cancel', style: 'cancel'},
         {
           text: 'Agree & Join',
@@ -65,16 +72,24 @@ export const TesterScreen: React.FC = () => {
               const joined = await joinCampaign(code);
               setInviteCode('');
               setExpandedId(joined.id);
-              Alert.alert('Joined!', 'Install or open the test app shown on your screen.');
+              showDialog({
+                title: 'Joined!',
+                message: 'Install or open the test app shown on your screen.',
+                tone: 'success',
+              });
             } catch (e: any) {
-              Alert.alert('Could not join', e?.message ?? 'Check the invite code.');
+              showDialog({
+                title: 'Could Not Join',
+                message: e?.message ?? 'Check the invite code.',
+                tone: 'error',
+              });
             } finally {
               setJoining(false);
             }
           },
         },
       ],
-    );
+    });
   };
 
   const doneCount = joinedCampaigns.filter(
@@ -200,6 +215,7 @@ const TesterCampaignAccordion: React.FC<{
     submitFeedback,
     refreshRuleStatus,
   } = useApp();
+  const {showDialog} = useDialog();
 
   const [installed, setInstalled] = useState<boolean>(
     status.targetInstalled ?? false,
@@ -272,22 +288,31 @@ const TesterCampaignAccordion: React.FC<{
     try {
       await Linking.openURL(url);
     } catch {
-      Alert.alert('Cannot open link', url);
+      showDialog({
+        title: 'Cannot Open Link',
+        message: url,
+        tone: 'error',
+      });
     }
   };
 
   const handleSkip = async () => {
     const granted = await triggerSkipOnce();
     if (!granted) {
-      Alert.alert('Skip already used', 'You already used your 1-time skip today.');
+      showDialog({
+        title: 'Skip Already Used',
+        message: 'You already used your 1-time skip today.',
+        tone: 'warning',
+      });
     }
   };
 
   const handleLeave = () => {
-    Alert.alert(
-      'Leave campaign?',
-      `Leaving "${campaign.appName}" stops reminders on your phone and alerts the developer.`,
-      [
+    showDialog({
+      title: 'Leave Campaign?',
+      message: `Leaving "${campaign.appName}" stops reminders on your phone and alerts the developer.`,
+      tone: 'warning',
+      buttons: [
         {text: 'Stay', style: 'cancel'},
         {
           text: 'Leave',
@@ -295,21 +320,33 @@ const TesterCampaignAccordion: React.FC<{
           onPress: () => leaveCampaign(campaign.id),
         },
       ],
-    );
+    });
   };
 
   const handleSendFeedback = async () => {
     if (!fbText.trim()) {
-      Alert.alert('Write a note', 'Add a quick note about what you tested today.');
+      showDialog({
+        title: 'Write a Note',
+        message: 'Add a quick note about what you tested today.',
+        tone: 'warning',
+      });
       return;
     }
     setSendingFb(true);
     try {
       await submitFeedback(campaign.id, fbCategory, fbText);
       setFbText('');
-      Alert.alert('Sent!', 'Your feedback was added to the developer dashboard.');
+      showDialog({
+        title: 'Feedback Sent',
+        message: 'Your note was added to the developer dashboard.',
+        tone: 'success',
+      });
     } catch (e: any) {
-      Alert.alert('Error', e?.message ?? 'Could not send feedback.');
+      showDialog({
+        title: 'Error',
+        message: e?.message ?? 'Could not send feedback.',
+        tone: 'error',
+      });
     } finally {
       setSendingFb(false);
     }

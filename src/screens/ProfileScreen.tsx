@@ -1,6 +1,5 @@
 import React, {useEffect, useState} from 'react';
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Switch,
@@ -10,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import {useApp} from '../context/AppContext';
+import {useDialog} from '../components/AppDialog';
 import {TestSyncNative} from '../native/TestSyncNative';
 import {colors} from '../theme/colors';
 import {formatDuration, formatTimeHM} from '../utils/format';
@@ -42,6 +42,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     testDevAlertNow,
     signOut,
   } = useApp();
+  const {showDialog} = useDialog();
 
   const to12 = (h24: number) => ({
     h12: h24 % 12 === 0 ? 12 : h24 % 12,
@@ -84,14 +85,19 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     setSavingAlert(true);
     try {
       await saveDevAlertSettings(nextEnabled, h, m);
-      Alert.alert(
-        'Saved',
-        nextEnabled
+      showDialog({
+        title: 'Alert Settings Saved',
+        message: nextEnabled
           ? `You will get a daily alert at ${formatTimeHM(h, m)} if any active testers have not used your app.`
           : 'End-of-day tester alert turned off.',
-      );
+        tone: 'success',
+      });
     } catch (e: any) {
-      Alert.alert('Error', e?.message ?? 'Could not save alert settings.');
+      showDialog({
+        title: 'Save Failed',
+        message: e?.message ?? 'Could not save alert settings.',
+        tone: 'error',
+      });
     } finally {
       setSavingAlert(false);
     }
@@ -248,7 +254,13 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <TextInput
                 style={styles.alertInput}
                 value={alertHour12}
-                onChangeText={setAlertHour12}
+                onChangeText={t => {
+                  const d = t.replace(/[^0-9]/g, '');
+                  setAlertHour12(!d ? '' : parseInt(d, 10) > 12 ? '12' : d);
+                }}
+                onBlur={() =>
+                  setAlertHour12(v => String(Math.max(1, Math.min(12, Number(v) || 12))))
+                }
                 keyboardType="number-pad"
                 maxLength={2}
               />
@@ -258,7 +270,15 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
               <TextInput
                 style={styles.alertInput}
                 value={alertMinute}
-                onChangeText={setAlertMinute}
+                onChangeText={t => {
+                  const d = t.replace(/[^0-9]/g, '');
+                  setAlertMinute(!d ? '' : parseInt(d, 10) > 59 ? '59' : d);
+                }}
+                onBlur={() =>
+                  setAlertMinute(v =>
+                    String(Math.max(0, Math.min(59, Number(v) || 0))).padStart(2, '0'),
+                  )
+                }
                 keyboardType="number-pad"
                 maxLength={2}
               />

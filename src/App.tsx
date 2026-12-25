@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {AppProvider, useApp} from './context/AppContext';
+import {DialogProvider} from './components/AppDialog';
 import {AuthScreen} from './screens/AuthScreen';
 import {RoleSelectScreen} from './screens/RoleSelectScreen';
 import {TesterScreen} from './screens/TesterScreen';
@@ -163,9 +164,11 @@ const TabButton: React.FC<{
 export default function App() {
   return (
     <SafeAreaProvider>
-      <AppProvider>
-        <MainShell />
-      </AppProvider>
+      <DialogProvider>
+        <AppProvider>
+          <MainShell />
+        </AppProvider>
+      </DialogProvider>
     </SafeAreaProvider>
   );
 }

@@ -1,6 +1,5 @@
 import React, {useEffect, useState} from 'react';
 import {
-  Alert,
   ScrollView,
   Share,
   StyleSheet,
@@ -11,7 +10,9 @@ import {
   View,
 } from 'react-native';
 import {useApp} from '../context/AppContext';
+import {useDialog} from '../components/AppDialog';
 import {FirebaseService} from '../services/firebase';
+import {CreateCampaignScreen} from './CreateCampaignScreen';
 import {Campaign, CampaignTester, FeedbackEntry} from '../types/models';
 import {colors} from '../theme/colors';
 import {
@@ -46,57 +47,34 @@ function to24Hour(hour12Input: string | number, period: Meridiem): number {
   return h === 12 ? 12 : h + 12;
 }
 
+function sanitizeHour12(text: string): string {
+  const digits = text.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return parseInt(digits, 10) > 12 ? '12' : digits;
+}
+
+function sanitizeMinute(text: string): string {
+  const digits = text.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  return parseInt(digits, 10) > 59 ? '59' : digits;
+}
+
 export const AdminScreen: React.FC = () => {
-  const {ownedCampaigns, createCampaign} = useApp();
+  const {ownedCampaigns} = useApp();
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [showCreateForm, setShowCreateForm] = useState(ownedCampaigns.length === 0);
+  const [showCreateScreen, setShowCreateScreen] = useState(false);
 
-  const [appName, setAppName] = useState('');
-  const [packageName, setPackageName] = useState('');
-  const [playStoreUrl, setPlayStoreUrl] = useState('');
-  const [dailyMinutes, setDailyMinutes] = useState('2');
-  const [durationDays, setDurationDays] = useState('14');
-  const [triggerHour12, setTriggerHour12] = useState('8');
-  const [triggerMinute, setTriggerMinute] = useState('00');
-  const [triggerPeriod, setTriggerPeriod] = useState<Meridiem>('PM');
-  const [triggerOnFirstUnlock, setTriggerOnFirstUnlock] = useState(false);
-  const [dailyMission, setDailyMission] = useState('Open main screen & report any bug');
-  const [creating, setCreating] = useState(false);
-
-  const handleCreate = async () => {
-    if (!appName.trim() || !packageName.trim().includes('.')) {
-      Alert.alert(
-        'Missing details',
-        'Enter app name and package name (e.g. com.example.myapp).',
-      );
-      return;
-    }
-    setCreating(true);
-    try {
-      const c = await createCampaign({
-        appName,
-        packageName,
-        playStoreUrl,
-        dailyMinutes: Number(dailyMinutes) || 2,
-        durationDays: Number(durationDays) || 14,
-        triggerHour: to24Hour(triggerHour12, triggerPeriod),
-        triggerMinute: Math.max(0, Math.min(59, Number(triggerMinute) || 0)),
-        triggerOnFirstUnlock,
-        snoozeMinutes: 5,
-        dailyMission,
-      });
-      setExpandedId(c.id);
-      setShowCreateForm(false);
-      setAppName('');
-      setPackageName('');
-      setPlayStoreUrl('');
-      Alert.alert('Created', `Invite code: ${c.inviteCode}`);
-    } catch (e: any) {
-      Alert.alert('Error', e?.message ?? 'Could not create campaign.');
-    } finally {
-      setCreating(false);
-    }
-  };
+  if (showCreateScreen) {
+    return (
+      <CreateCampaignScreen
+        onCancel={() => setShowCreateScreen(false)}
+        onCreated={c => {
+          setShowCreateScreen(false);
+          setExpandedId(c.id);
+        }}
+      />
+    );
+  }
 
   const today = todayDateKey();
   const runningCount = ownedCampaigns.filter(
@@ -113,8 +91,8 @@ export const AdminScreen: React.FC = () => {
         <Text style={styles.heading}>Dashboard</Text>
         <TouchableOpacity
           style={styles.newBtn}
-          onPress={() => setShowCreateForm(v => !v)}>
-          <Text style={styles.newBtnText}>{showCreateForm ? 'Close' : '+ New App'}</Text>
+          onPress={() => setShowCreateScreen(true)}>
+          <Text style={styles.newBtnText}>+ New App</Text>
         </TouchableOpacity>
       </View>
 
@@ -141,128 +119,9 @@ export const AdminScreen: React.FC = () => {
         </View>
       </View>
 
-      {showCreateForm && (
+      {ownedCampaigns.length === 0 ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>New Campaign</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="App Name (e.g. BudgetBuddy)"
-            placeholderTextColor={colors.textSubtle}
-            value={appName}
-            onChangeText={setAppName}
-          />
-          <TextInput
-            style={[styles.input, {marginTop: 8}]}
-            placeholder="Package Name (e.g. com.rohan.app)"
-            placeholderTextColor={colors.textSubtle}
-            value={packageName}
-            onChangeText={setPackageName}
-            autoCapitalize="none"
-          />
-          <TextInput
-            style={[styles.input, {marginTop: 8}]}
-            placeholder="Play Store Opt-In Link"
-            placeholderTextColor={colors.textSubtle}
-            value={playStoreUrl}
-            onChangeText={setPlayStoreUrl}
-            autoCapitalize="none"
-          />
-
-          <View style={styles.twoCol}>
-            <View style={{flex: 1}}>
-              <Text style={styles.label}>Min / day</Text>
-              <TextInput
-                style={styles.input}
-                value={dailyMinutes}
-                onChangeText={setDailyMinutes}
-                keyboardType="number-pad"
-              />
-            </View>
-            <View style={{flex: 1}}>
-              <Text style={styles.label}>Days</Text>
-              <TextInput
-                style={styles.input}
-                value={durationDays}
-                onChangeText={setDurationDays}
-                keyboardType="number-pad"
-              />
-            </View>
-          </View>
-
-          <View style={styles.twoCol}>
-            <View style={{flex: 1}}>
-              <Text style={styles.label}>Hour (1–12)</Text>
-              <TextInput
-                style={styles.input}
-                value={triggerHour12}
-                onChangeText={setTriggerHour12}
-                keyboardType="number-pad"
-                maxLength={2}
-              />
-            </View>
-            <View style={{flex: 1}}>
-              <Text style={styles.label}>Min (0–59)</Text>
-              <TextInput
-                style={styles.input}
-                value={triggerMinute}
-                onChangeText={setTriggerMinute}
-                keyboardType="number-pad"
-                maxLength={2}
-              />
-            </View>
-            <View style={{flex: 1}}>
-              <Text style={styles.label}>AM / PM</Text>
-              <View style={styles.ampmRow}>
-                {(['AM', 'PM'] as const).map(p => (
-                  <TouchableOpacity
-                    key={p}
-                    style={[styles.ampmBtn, triggerPeriod === p && styles.ampmBtnActive]}
-                    onPress={() => setTriggerPeriod(p)}>
-                    <Text
-                      style={[
-                        styles.ampmText,
-                        triggerPeriod === p && styles.ampmTextActive,
-                      ]}>
-                      {p}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>Trigger on first phone unlock</Text>
-            <Switch
-              value={triggerOnFirstUnlock}
-              onValueChange={setTriggerOnFirstUnlock}
-              trackColor={{false: '#CBD5E1', true: '#93C5FD'}}
-              thumbColor={triggerOnFirstUnlock ? colors.primary : '#64748B'}
-            />
-          </View>
-
-          <TextInput
-            style={[styles.input, {marginTop: 6}]}
-            placeholder="Daily task note"
-            placeholderTextColor={colors.textSubtle}
-            value={dailyMission}
-            onChangeText={setDailyMission}
-          />
-
-          <TouchableOpacity
-            style={styles.primaryBtn}
-            onPress={handleCreate}
-            disabled={creating}>
-            <Text style={styles.primaryBtnText}>
-              {creating ? 'Creating...' : 'Create Campaign'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      )}
-
-      {ownedCampaigns.length === 0 && !showCreateForm ? (
-        <View style={styles.card}>
-          <Text style={styles.emptyText}>Tap "+ New App" to launch a campaign.</Text>
+          <Text style={styles.emptyText}>Tap "+ New App" to launch your first campaign.</Text>
         </View>
       ) : (
         ownedCampaigns.map(campaign => (
@@ -285,6 +144,7 @@ const CampaignAccordionItem: React.FC<{
   expanded: boolean;
   onToggle: () => void;
 }> = ({campaign, expanded, onToggle}) => {
+  const {showDialog} = useDialog();
   const [testers, setTesters] = useState<CampaignTester[]>([]);
   const [feedback, setFeedback] = useState<FeedbackEntry[]>([]);
   const [innerTab, setInnerTab] = useState<AccordionTab>('overview');
@@ -394,9 +254,17 @@ const CampaignAccordionItem: React.FC<{
         dailyMission: editMission,
       });
       setEditingSettings(false);
-      Alert.alert('Saved', 'Rules updated for all testers.');
+      showDialog({
+        title: 'Rules Updated',
+        message: 'Campaign rules updated for all testers.',
+        tone: 'success',
+      });
     } catch (e: any) {
-      Alert.alert('Error', e?.message ?? 'Could not update settings.');
+      showDialog({
+        title: 'Update Failed',
+        message: e?.message ?? 'Could not update settings.',
+        tone: 'error',
+      });
     } finally {
       setSavingSettings(false);
     }
@@ -620,7 +488,12 @@ const CampaignAccordionItem: React.FC<{
                       <TextInput
                         style={styles.input}
                         value={editHour12}
-                        onChangeText={setEditHour12}
+                        onChangeText={t => setEditHour12(sanitizeHour12(t))}
+                        onBlur={() =>
+                          setEditHour12(v =>
+                            String(Math.max(1, Math.min(12, Number(v) || 12))),
+                          )
+                        }
                         keyboardType="number-pad"
                         maxLength={2}
                       />
@@ -630,7 +503,15 @@ const CampaignAccordionItem: React.FC<{
                       <TextInput
                         style={styles.input}
                         value={editMinute}
-                        onChangeText={setEditMinute}
+                        onChangeText={t => setEditMinute(sanitizeMinute(t))}
+                        onBlur={() =>
+                          setEditMinute(v =>
+                            String(Math.max(0, Math.min(59, Number(v) || 0))).padStart(
+                              2,
+                              '0',
+                            ),
+                          )
+                        }
                         keyboardType="number-pad"
                         maxLength={2}
                       />

@@ -1,7 +1,6 @@
 import React, {useState} from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -14,11 +13,13 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useApp} from '../context/AppContext';
+import {useDialog} from '../components/AppDialog';
 import {AccountType} from '../types/models';
 import {colors} from '../theme/colors';
 
 export const AuthScreen: React.FC = () => {
   const {signIn, signUp} = useApp();
+  const {showDialog} = useDialog();
   const [isRegister, setIsRegister] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -28,7 +29,11 @@ export const AuthScreen: React.FC = () => {
 
   const handleSubmit = async () => {
     if (!email.trim() || password.length < 6) {
-      Alert.alert('Check your details', 'Enter a valid email and a password with 6+ characters.');
+      showDialog({
+        title: 'Check Your Details',
+        message: 'Enter a valid email and a password with at least 6 characters.',
+        tone: 'warning',
+      });
       return;
     }
     setBusy(true);
@@ -39,7 +44,28 @@ export const AuthScreen: React.FC = () => {
         await signIn(email, password);
       }
     } catch (e: any) {
-      Alert.alert('Authentication failed', e?.message ?? 'Please try again.');
+      const code = e?.code || '';
+      if (
+        !isRegister &&
+        (code === 'auth/user-not-found' || code === 'auth/invalid-credential')
+      ) {
+        showDialog({
+          title: 'Account Not Found',
+          message:
+            'No account matched that email/password. If this is your first time, tap "Create Account" below.',
+          tone: 'warning',
+          buttons: [
+            {text: 'Try Again', style: 'cancel'},
+            {text: 'Create Account', onPress: () => setIsRegister(true)},
+          ],
+        });
+      } else {
+        showDialog({
+          title: 'Authentication Failed',
+          message: e?.message ?? 'Please try again.',
+          tone: 'error',
+        });
+      }
     } finally {
       setBusy(false);
     }
@@ -60,9 +86,22 @@ export const AuthScreen: React.FC = () => {
         </View>
 
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>
-            {isRegister ? 'Create account' : 'Sign in'}
-          </Text>
+          <View style={styles.authTabRow}>
+            <TouchableOpacity
+              style={[styles.authTab, !isRegister && styles.authTabActive]}
+              onPress={() => setIsRegister(false)}>
+              <Text style={[styles.authTabText, !isRegister && styles.authTabTextActive]}>
+                Sign In
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.authTab, isRegister && styles.authTabActive]}
+              onPress={() => setIsRegister(true)}>
+              <Text style={[styles.authTabText, isRegister && styles.authTabTextActive]}>
+                Create Account
+              </Text>
+            </TouchableOpacity>
+          </View>
 
           {isRegister && (
             <>
@@ -195,6 +234,24 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 16,
   },
+  authTabRow: {
+    flexDirection: 'row',
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    padding: 3,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  authTab: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  authTabActive: {backgroundColor: colors.primary},
+  authTabText: {color: colors.textMuted, fontSize: 13.5, fontWeight: '700'},
+  authTabTextActive: {color: '#FFFFFF'},
   field: {marginBottom: 14},
   label: {color: colors.textMuted, fontSize: 12.5, fontWeight: '600', marginBottom: 6},
   input: {

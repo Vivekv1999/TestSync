@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import {useApp} from '../context/AppContext';
+import {TestSyncNative} from '../native/TestSyncNative';
 import {colors} from '../theme/colors';
 import {formatDuration, formatTimeHM} from '../utils/format';
 
@@ -42,21 +43,43 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     signOut,
   } = useApp();
 
+  const to12 = (h24: number) => ({
+    h12: h24 % 12 === 0 ? 12 : h24 % 12,
+    period: (h24 >= 12 ? 'PM' : 'AM') as 'AM' | 'PM',
+  });
+  const to24 = (h12Input: string, period: 'AM' | 'PM') => {
+    const h = Math.max(1, Math.min(12, Number(h12Input) || 12));
+    return period === 'AM' ? (h === 12 ? 0 : h) : h === 12 ? 12 : h + 12;
+  };
+
+  const init12 = to12(devAlertSettings.hour);
   const [alertEnabled, setAlertEnabled] = useState(devAlertSettings.enabled);
-  const [alertHour, setAlertHour] = useState(String(devAlertSettings.hour));
+  const [alertHour12, setAlertHour12] = useState(String(init12.h12));
   const [alertMinute, setAlertMinute] = useState(
     String(devAlertSettings.minute).padStart(2, '0'),
   );
+  const [alertPeriod, setAlertPeriod] = useState<'AM' | 'PM'>(init12.period);
   const [savingAlert, setSavingAlert] = useState(false);
+  const [appVersion, setAppVersion] = useState<{versionName: string; versionCode: number} | null>(
+    null,
+  );
 
   useEffect(() => {
+    TestSyncNative.getAppVersion()
+      .then(setAppVersion)
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const next12 = to12(devAlertSettings.hour);
     setAlertEnabled(devAlertSettings.enabled);
-    setAlertHour(String(devAlertSettings.hour));
+    setAlertHour12(String(next12.h12));
     setAlertMinute(String(devAlertSettings.minute).padStart(2, '0'));
+    setAlertPeriod(next12.period);
   }, [devAlertSettings]);
 
   const handleSaveDevAlert = async (nextEnabled = alertEnabled) => {
-    const h = Math.max(0, Math.min(23, Number(alertHour) || 0));
+    const h = to24(alertHour12, alertPeriod);
     const m = Math.max(0, Math.min(59, Number(alertMinute) || 0));
     setSavingAlert(true);
     try {
@@ -214,23 +237,24 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 setAlertEnabled(val);
                 handleSaveDevAlert(val);
               }}
-              trackColor={{false: colors.surfaceAlt, true: colors.primary}}
+              trackColor={{false: '#CBD5E1', true: '#93C5FD'}}
+              thumbColor={alertEnabled ? colors.primary : '#64748B'}
             />
           </View>
 
           <View style={styles.alertTimeRow}>
             <View style={{flex: 1}}>
-              <Text style={styles.alertInputLabel}>Alert Hour (0–23)</Text>
+              <Text style={styles.alertInputLabel}>Hour (1–12)</Text>
               <TextInput
                 style={styles.alertInput}
-                value={alertHour}
-                onChangeText={setAlertHour}
+                value={alertHour12}
+                onChangeText={setAlertHour12}
                 keyboardType="number-pad"
                 maxLength={2}
               />
             </View>
             <View style={{flex: 1}}>
-              <Text style={styles.alertInputLabel}>Alert Min (0–59)</Text>
+              <Text style={styles.alertInputLabel}>Min (0–59)</Text>
               <TextInput
                 style={styles.alertInput}
                 value={alertMinute}
@@ -238,6 +262,25 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
                 keyboardType="number-pad"
                 maxLength={2}
               />
+            </View>
+            <View style={{flex: 1}}>
+              <Text style={styles.alertInputLabel}>AM / PM</Text>
+              <View style={styles.ampmRow}>
+                {(['AM', 'PM'] as const).map(p => (
+                  <TouchableOpacity
+                    key={p}
+                    style={[styles.ampmBtn, alertPeriod === p && styles.ampmBtnActive]}
+                    onPress={() => setAlertPeriod(p)}>
+                    <Text
+                      style={[
+                        styles.ampmText,
+                        alertPeriod === p && styles.ampmTextActive,
+                      ]}>
+                      {p}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
           </View>
 
@@ -317,6 +360,12 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       <TouchableOpacity style={styles.signOutBtn} onPress={signOut}>
         <Text style={styles.signOutText}>Sign Out</Text>
       </TouchableOpacity>
+
+      {appVersion && (
+        <Text style={styles.versionText}>
+          Test Sync • v{appVersion.versionName}
+        </Text>
+      )}
     </ScrollView>
   );
 };
@@ -403,6 +452,20 @@ const styles = StyleSheet.create({
   },
   alertToggleLabel: {color: colors.text, fontSize: 13.5, fontWeight: '600'},
   alertTimeRow: {flexDirection: 'row', gap: 10, marginBottom: 12},
+  ampmRow: {flexDirection: 'row', gap: 4},
+  ampmBtn: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ampmBtnActive: {backgroundColor: colors.primary, borderColor: colors.primary},
+  ampmText: {color: colors.textMuted, fontSize: 12, fontWeight: '700'},
+  ampmTextActive: {color: '#FFFFFF'},
   alertInputLabel: {color: colors.textMuted, fontSize: 11.5, fontWeight: '600', marginBottom: 4},
   alertInput: {
     backgroundColor: colors.bg,
@@ -441,4 +504,11 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   signOutText: {color: colors.danger, fontSize: 14, fontWeight: '700'},
+  versionText: {
+    color: colors.textSubtle,
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 14,
+    fontWeight: '600',
+  },
 });

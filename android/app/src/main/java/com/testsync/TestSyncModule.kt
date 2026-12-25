@@ -323,6 +323,26 @@ class TestSyncModule(
     }
 
     @ReactMethod
+    fun getAppVersion(promise: Promise) {
+        try {
+            val pInfo = reactContext.packageManager.getPackageInfo(reactContext.packageName, 0)
+            val versionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pInfo.longVersionCode.toInt()
+            } else {
+                @Suppress("DEPRECATION")
+                pInfo.versionCode
+            }
+            val map = Arguments.createMap().apply {
+                putString("versionName", pInfo.versionName ?: "1.0")
+                putInt("versionCode", versionCode)
+            }
+            promise.resolve(map)
+        } catch (e: Exception) {
+            promise.reject("VERSION_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
     fun configureDeveloperAlert(enabled: Boolean, hour: Int, minute: Int, promise: Promise) {
         try {
             DeveloperAlertHelper.configure(reactContext, enabled, hour, minute)

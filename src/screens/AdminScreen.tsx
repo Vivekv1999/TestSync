@@ -24,21 +24,26 @@ import {
 
 type TesterFilter =
   | 'ALL'
-  | 'ACTIVE'
   | 'DONE'
   | 'PERM_OFF'
   | 'NOT_INSTALLED'
   | 'LEFT';
 
-function formatLastSeen(ts: number): string {
-  if (!ts) return 'Never';
-  const diffMin = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-  if (diffMin < 1) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHr = Math.floor(diffMin / 60);
-  if (diffHr < 24) return `${diffHr}h ago`;
-  const diffDay = Math.floor(diffHr / 24);
-  return `${diffDay}d ago`;
+type AccordionTab = 'overview' | 'testers' | 'feedback';
+type Meridiem = 'AM' | 'PM';
+
+function to12Hour(hour24: number): {hour12: number; period: Meridiem} {
+  const h = Math.max(0, Math.min(23, hour24));
+  return {
+    hour12: h % 12 === 0 ? 12 : h % 12,
+    period: h >= 12 ? 'PM' : 'AM',
+  };
+}
+
+function to24Hour(hour12Input: string | number, period: Meridiem): number {
+  const h = Math.max(1, Math.min(12, Number(hour12Input) || 12));
+  if (period === 'AM') return h === 12 ? 0 : h;
+  return h === 12 ? 12 : h + 12;
 }
 
 export const AdminScreen: React.FC = () => {
@@ -51,9 +56,10 @@ export const AdminScreen: React.FC = () => {
   const [playStoreUrl, setPlayStoreUrl] = useState('');
   const [dailyMinutes, setDailyMinutes] = useState('2');
   const [durationDays, setDurationDays] = useState('14');
-  const [triggerHour, setTriggerHour] = useState('20');
-  const [triggerMinute, setTriggerMinute] = useState('0');
-  const [triggerOnFirstUnlock, setTriggerOnFirstUnlock] = useState(true);
+  const [triggerHour12, setTriggerHour12] = useState('8');
+  const [triggerMinute, setTriggerMinute] = useState('00');
+  const [triggerPeriod, setTriggerPeriod] = useState<Meridiem>('PM');
+  const [triggerOnFirstUnlock, setTriggerOnFirstUnlock] = useState(false);
   const [dailyMission, setDailyMission] = useState('Open main screen & report any bug');
   const [creating, setCreating] = useState(false);
 
@@ -61,7 +67,7 @@ export const AdminScreen: React.FC = () => {
     if (!appName.trim() || !packageName.trim().includes('.')) {
       Alert.alert(
         'Missing details',
-        'Enter your app name and Android package name (e.g. com.example.myapp).',
+        'Enter app name and package name (e.g. com.example.myapp).',
       );
       return;
     }
@@ -73,7 +79,7 @@ export const AdminScreen: React.FC = () => {
         playStoreUrl,
         dailyMinutes: Number(dailyMinutes) || 2,
         durationDays: Number(durationDays) || 14,
-        triggerHour: Math.max(0, Math.min(23, Number(triggerHour) || 20)),
+        triggerHour: to24Hour(triggerHour12, triggerPeriod),
         triggerMinute: Math.max(0, Math.min(59, Number(triggerMinute) || 0)),
         triggerOnFirstUnlock,
         snoozeMinutes: 5,
@@ -84,7 +90,7 @@ export const AdminScreen: React.FC = () => {
       setAppName('');
       setPackageName('');
       setPlayStoreUrl('');
-      Alert.alert('Campaign Ready!', `Share invite code: ${c.inviteCode}`);
+      Alert.alert('Created', `Invite code: ${c.inviteCode}`);
     } catch (e: any) {
       Alert.alert('Error', e?.message ?? 'Could not create campaign.');
     } finally {
@@ -96,8 +102,7 @@ export const AdminScreen: React.FC = () => {
   const runningCount = ownedCampaigns.filter(
     c => today >= c.startDate && today <= c.endDate,
   ).length;
-  const endedCount = ownedCampaigns.filter(c => today > c.endDate).length;
-  const totalTestersApprox = ownedCampaigns.reduce(
+  const totalTesters = ownedCampaigns.reduce(
     (sum, c) => sum + (c.testerCount ?? 0),
     0,
   );
@@ -105,7 +110,7 @@ export const AdminScreen: React.FC = () => {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.topRow}>
-        <Text style={styles.heading}>Developer Dashboard</Text>
+        <Text style={styles.heading}>Dashboard</Text>
         <TouchableOpacity
           style={styles.newBtn}
           onPress={() => setShowCreateForm(v => !v)}>
@@ -114,61 +119,49 @@ export const AdminScreen: React.FC = () => {
       </View>
 
       <View style={styles.overviewCard}>
-        <Text style={styles.overviewTitle}>Campaigns Overview</Text>
-        <View style={styles.overviewGrid}>
-          <View style={styles.overviewStat}>
-            <Text style={[styles.overviewVal, {color: colors.text}]}>
-              {ownedCampaigns.length}
-            </Text>
-            <Text style={styles.overviewLbl}>Total Apps</Text>
-          </View>
-          <View style={styles.overviewStat}>
-            <Text style={[styles.overviewVal, {color: colors.success}]}>
-              {runningCount}
-            </Text>
-            <Text style={styles.overviewLbl}>In Use</Text>
-          </View>
-          <View style={styles.overviewStat}>
-            <Text style={[styles.overviewVal, {color: colors.textMuted}]}>
-              {endedCount}
-            </Text>
-            <Text style={styles.overviewLbl}>Ended</Text>
-          </View>
-          <View style={styles.overviewStat}>
-            <Text style={[styles.overviewVal, {color: colors.primary}]}>
-              {totalTestersApprox}
-            </Text>
-            <Text style={styles.overviewLbl}>Total Joined</Text>
-          </View>
+        <View style={styles.overviewStat}>
+          <Text style={[styles.overviewVal, {color: colors.text}]}>
+            {ownedCampaigns.length}
+          </Text>
+          <Text style={styles.overviewLbl}>Apps</Text>
+        </View>
+        <View style={styles.overviewDivider} />
+        <View style={styles.overviewStat}>
+          <Text style={[styles.overviewVal, {color: colors.success}]}>
+            {runningCount}
+          </Text>
+          <Text style={styles.overviewLbl}>In Use</Text>
+        </View>
+        <View style={styles.overviewDivider} />
+        <View style={styles.overviewStat}>
+          <Text style={[styles.overviewVal, {color: colors.primary}]}>
+            {totalTesters}
+          </Text>
+          <Text style={styles.overviewLbl}>Testers</Text>
         </View>
       </View>
 
       {showCreateForm && (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>Create New App Campaign</Text>
-          <Text style={styles.label}>App Name</Text>
+          <Text style={styles.cardTitle}>New Campaign</Text>
           <TextInput
             style={styles.input}
-            placeholder="e.g. BudgetBuddy"
+            placeholder="App Name (e.g. BudgetBuddy)"
             placeholderTextColor={colors.textSubtle}
             value={appName}
             onChangeText={setAppName}
           />
-
-          <Text style={styles.label}>Android Package Name</Text>
           <TextInput
-            style={styles.input}
-            placeholder="e.g. com.rohan.budgetbuddy"
+            style={[styles.input, {marginTop: 8}]}
+            placeholder="Package Name (e.g. com.rohan.app)"
             placeholderTextColor={colors.textSubtle}
             value={packageName}
             onChangeText={setPackageName}
             autoCapitalize="none"
           />
-
-          <Text style={styles.label}>Play Store Closed Test Opt-In Link</Text>
           <TextInput
-            style={styles.input}
-            placeholder="https://play.google.com/apps/testing/..."
+            style={[styles.input, {marginTop: 8}]}
+            placeholder="Play Store Opt-In Link"
             placeholderTextColor={colors.textSubtle}
             value={playStoreUrl}
             onChangeText={setPlayStoreUrl}
@@ -177,7 +170,7 @@ export const AdminScreen: React.FC = () => {
 
           <View style={styles.twoCol}>
             <View style={{flex: 1}}>
-              <Text style={styles.label}>Minutes / day</Text>
+              <Text style={styles.label}>Min / day</Text>
               <TextInput
                 style={styles.input}
                 value={dailyMinutes}
@@ -198,40 +191,59 @@ export const AdminScreen: React.FC = () => {
 
           <View style={styles.twoCol}>
             <View style={{flex: 1}}>
-              <Text style={styles.label}>Deadline Hour (0–23)</Text>
+              <Text style={styles.label}>Hour (1–12)</Text>
               <TextInput
                 style={styles.input}
-                value={triggerHour}
-                onChangeText={setTriggerHour}
+                value={triggerHour12}
+                onChangeText={setTriggerHour12}
                 keyboardType="number-pad"
+                maxLength={2}
               />
             </View>
             <View style={{flex: 1}}>
-              <Text style={styles.label}>Deadline Min (0–59)</Text>
+              <Text style={styles.label}>Min (0–59)</Text>
               <TextInput
                 style={styles.input}
                 value={triggerMinute}
                 onChangeText={setTriggerMinute}
                 keyboardType="number-pad"
+                maxLength={2}
               />
+            </View>
+            <View style={{flex: 1}}>
+              <Text style={styles.label}>AM / PM</Text>
+              <View style={styles.ampmRow}>
+                {(['AM', 'PM'] as const).map(p => (
+                  <TouchableOpacity
+                    key={p}
+                    style={[styles.ampmBtn, triggerPeriod === p && styles.ampmBtnActive]}
+                    onPress={() => setTriggerPeriod(p)}>
+                    <Text
+                      style={[
+                        styles.ampmText,
+                        triggerPeriod === p && styles.ampmTextActive,
+                      ]}>
+                      {p}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
             </View>
           </View>
 
           <View style={styles.switchRow}>
-            <Text style={styles.switchLabel}>
-              Remind on first phone unlock each day
-            </Text>
+            <Text style={styles.switchLabel}>Trigger on first phone unlock</Text>
             <Switch
               value={triggerOnFirstUnlock}
               onValueChange={setTriggerOnFirstUnlock}
-              trackColor={{false: colors.surfaceAlt, true: colors.primary}}
+              trackColor={{false: '#CBD5E1', true: '#93C5FD'}}
+              thumbColor={triggerOnFirstUnlock ? colors.primary : '#64748B'}
             />
           </View>
 
-          <Text style={styles.label}>Daily Test Task</Text>
           <TextInput
-            style={styles.input}
-            placeholder="e.g. Open Expenses tab and add 1 test item"
+            style={[styles.input, {marginTop: 6}]}
+            placeholder="Daily task note"
             placeholderTextColor={colors.textSubtle}
             value={dailyMission}
             onChangeText={setDailyMission}
@@ -250,10 +262,7 @@ export const AdminScreen: React.FC = () => {
 
       {ownedCampaigns.length === 0 && !showCreateForm ? (
         <View style={styles.card}>
-          <Text style={styles.cardTitle}>No Campaigns Yet</Text>
-          <Text style={styles.emptyText}>
-            Tap "+ New App" above to create your first testing campaign and get an invite code for testers.
-          </Text>
+          <Text style={styles.emptyText}>Tap "+ New App" to launch a campaign.</Text>
         </View>
       ) : (
         ownedCampaigns.map(campaign => (
@@ -278,7 +287,40 @@ const CampaignAccordionItem: React.FC<{
 }> = ({campaign, expanded, onToggle}) => {
   const [testers, setTesters] = useState<CampaignTester[]>([]);
   const [feedback, setFeedback] = useState<FeedbackEntry[]>([]);
+  const [innerTab, setInnerTab] = useState<AccordionTab>('overview');
   const [testerFilter, setTesterFilter] = useState<TesterFilter>('ALL');
+
+  const initial12 = to12Hour(campaign.triggerHour);
+  const [editingSettings, setEditingSettings] = useState(false);
+  const [editHour12, setEditHour12] = useState(String(initial12.hour12));
+  const [editMinute, setEditMinute] = useState(
+    String(campaign.triggerMinute).padStart(2, '0'),
+  );
+  const [editPeriod, setEditPeriod] = useState<Meridiem>(initial12.period);
+  const [editMinutesPerDay, setEditMinutesPerDay] = useState(
+    String(campaign.dailyMinutes),
+  );
+  const [editFirstUnlock, setEditFirstUnlock] = useState(
+    Boolean(campaign.triggerOnFirstUnlock),
+  );
+  const [editMission, setEditMission] = useState(campaign.dailyMission || '');
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  useEffect(() => {
+    const next12 = to12Hour(campaign.triggerHour);
+    setEditHour12(String(next12.hour12));
+    setEditMinute(String(campaign.triggerMinute).padStart(2, '0'));
+    setEditPeriod(next12.period);
+    setEditMinutesPerDay(String(campaign.dailyMinutes));
+    setEditFirstUnlock(Boolean(campaign.triggerOnFirstUnlock));
+    setEditMission(campaign.dailyMission || '');
+  }, [
+    campaign.triggerHour,
+    campaign.triggerMinute,
+    campaign.dailyMinutes,
+    campaign.triggerOnFirstUnlock,
+    campaign.dailyMission,
+  ]);
 
   useEffect(() => {
     const unsubT = FirebaseService.subscribeCampaignTesters(campaign.id, setTesters);
@@ -308,41 +350,30 @@ const CampaignAccordionItem: React.FC<{
     : today < campaign.startDate
     ? campaign.durationDays
     : Math.max(0, campaign.durationDays - dayIndex);
-  const campaignProgressPct = Math.min(
+  const campaignPct = Math.min(
     100,
     Math.round((dayIndex / Math.max(1, campaign.durationDays)) * 100),
   );
 
   const activeTesters = testers.filter(t => t.membershipStatus === 'ACTIVE');
-  const usedTodayList = activeTesters.filter(t => {
+  const usedTodayCount = activeTesters.filter(t => {
     const log = t.dailyLogs?.[today];
     return (log?.usedMs ?? 0) > 0 || log?.state === 'COMPLETED';
-  });
+  }).length;
   const completedTodayList = activeTesters.filter(
     t => t.dailyLogs?.[today]?.state === 'COMPLETED',
   );
   const revokedList = activeTesters.filter(t => t.permissionRevoked);
   const notInstalledList = activeTesters.filter(t => t.targetInstalled === false);
   const leftList = testers.filter(t => t.membershipStatus === 'LEFT');
-  const trackingOkCount = activeTesters.filter(
-    t => t.targetInstalled !== false && !t.permissionRevoked,
-  ).length;
 
-  const usedTodayCount = usedTodayList.length;
   const completedToday = completedTodayList.length;
   const revokedCount = revokedList.length;
   const notInstalledCount = notInstalledList.length;
   const leftCount = leftList.length;
 
-  const todayCompletionPct =
-    activeTesters.length > 0
-      ? Math.round((completedToday / activeTesters.length) * 100)
-      : 0;
-
   const filteredTesters =
-    testerFilter === 'ACTIVE'
-      ? activeTesters
-      : testerFilter === 'DONE'
+    testerFilter === 'DONE'
       ? completedTodayList
       : testerFilter === 'PERM_OFF'
       ? revokedList
@@ -352,15 +383,39 @@ const CampaignAccordionItem: React.FC<{
       ? leftList
       : testers;
 
+  const handleSaveSettings = async () => {
+    setSavingSettings(true);
+    try {
+      await FirebaseService.updateCampaignSettings(campaign.id, {
+        dailyMinutes: Math.max(1, Number(editMinutesPerDay) || 2),
+        triggerHour: to24Hour(editHour12, editPeriod),
+        triggerMinute: Math.max(0, Math.min(59, Number(editMinute) || 0)),
+        triggerOnFirstUnlock: editFirstUnlock,
+        dailyMission: editMission,
+      });
+      setEditingSettings(false);
+      Alert.alert('Saved', 'Rules updated for all testers.');
+    } catch (e: any) {
+      Alert.alert('Error', e?.message ?? 'Could not update settings.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
   const handleShareInvite = async () => {
     await Share.share({
-      message: `Join my ${campaign.durationDays}-day beta test for ${campaign.appName}!\n\n1. Opt-in & install on Play Store: ${campaign.playStoreUrl}\n2. Open Test Sync and enter invite code: ${campaign.inviteCode}\n\nGoal: ${campaign.dailyMinutes} min/day (1-time 5-min skip, calls & SMS always allowed).`,
+      message: `Join ${campaign.appName} beta test (${campaign.durationDays}d):\nPlay Store: ${campaign.playStoreUrl}\nInvite Code: ${campaign.inviteCode}`,
     });
   };
 
   const handleExportReport = async () => {
     const report = buildQuestionnaireReport(campaign, testers, feedback);
     await Share.share({message: report});
+  };
+
+  const openFilteredTesters = (filter: TesterFilter) => {
+    setTesterFilter(filter);
+    setInnerTab('testers');
   };
 
   return (
@@ -376,7 +431,7 @@ const CampaignAccordionItem: React.FC<{
             </Text>
             <View
               style={[
-                styles.statusBadge,
+                styles.statusPill,
                 {
                   backgroundColor: isRunning
                     ? colors.successBg
@@ -387,7 +442,7 @@ const CampaignAccordionItem: React.FC<{
               ]}>
               <Text
                 style={[
-                  styles.statusBadgeText,
+                  styles.statusPillText,
                   {
                     color: isRunning
                       ? colors.success
@@ -396,44 +451,26 @@ const CampaignAccordionItem: React.FC<{
                       : colors.warning,
                   },
                 ]}>
-                {isRunning ? 'IN USE' : isEnded ? 'ENDED' : 'UPCOMING'}
+                {isRunning ? 'In Use' : isEnded ? 'Ended' : 'Soon'}
               </Text>
             </View>
           </View>
 
-          <View style={styles.headerMetricsRow}>
-            <View style={styles.headerMetricPill}>
-              <Text style={styles.headerMetricText}>
-                Today: <Text style={styles.headerMetricStrong}>{usedTodayCount}</Text>/
-                {activeTesters.length} used
-              </Text>
-            </View>
-            <View style={styles.headerMetricPill}>
-              <Text style={styles.headerMetricText}>
-                {isEnded ? (
-                  <Text style={styles.headerMetricStrong}>Completed</Text>
-                ) : (
-                  <>
-                    <Text style={styles.headerMetricStrong}>{daysLeft}d</Text> left
-                  </>
-                )}
-              </Text>
-            </View>
-            <View style={styles.headerMetricPill}>
-              <Text style={styles.headerMetricText}>
-                Joined: <Text style={styles.headerMetricStrong}>{testers.length}</Text>
-              </Text>
-            </View>
+          <View style={styles.headerMetaRow}>
+            <Text style={styles.headerMetaText}>
+              Today {usedTodayCount}/{activeTesters.length}
+            </Text>
+            <Text style={styles.headerDot}>•</Text>
+            <Text style={styles.headerMetaText}>
+              {isEnded ? 'Done' : `${daysLeft}d left`}
+            </Text>
             {revokedCount > 0 && (
-              <View
-                style={[
-                  styles.headerMetricPill,
-                  {backgroundColor: colors.warningBg, borderColor: '#FDE68A'},
-                ]}>
-                <Text style={[styles.headerMetricText, {color: colors.warning, fontWeight: '700'}]}>
-                  ⚠ Perms Off: {revokedCount}
+              <>
+                <Text style={styles.headerDot}>•</Text>
+                <Text style={[styles.headerMetaText, {color: colors.warning, fontWeight: '700'}]}>
+                  ⚠ {revokedCount} Perms Off
                 </Text>
-              </View>
+              </>
             )}
           </View>
         </View>
@@ -443,397 +480,419 @@ const CampaignAccordionItem: React.FC<{
 
       {expanded && (
         <View style={styles.accordionBody}>
-          <Text style={styles.pkg}>{campaign.packageName}</Text>
-
-          <View style={styles.campaignProgressBox}>
-            <View style={styles.progressLabelRow}>
-              <Text style={styles.progressTitle}>
-                Day {dayIndex} of {campaign.durationDays} ({daysLeft} days left)
-              </Text>
-              <Text style={styles.progressPct}>{campaignProgressPct}%</Text>
-            </View>
-            <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  {width: `${campaignProgressPct}%`, backgroundColor: colors.primary},
-                ]}
-              />
-            </View>
-            <Text style={styles.meta}>
-              {campaign.startDate} → {campaign.endDate} • {campaign.dailyMinutes} min/day •
-              Deadline {formatTimeHM(campaign.triggerHour, campaign.triggerMinute)}
-            </Text>
+          {/* Clean Segmented Tabs */}
+          <View style={styles.segmentRow}>
+            {(
+              [
+                ['overview', 'Overview'],
+                ['testers', `Testers (${testers.length})`],
+                ['feedback', `Feedback (${feedback.length})`],
+              ] as [AccordionTab, string][]
+            ).map(([key, label]) => {
+              const active = innerTab === key;
+              return (
+                <TouchableOpacity
+                  key={key}
+                  style={[styles.segmentBtn, active && styles.segmentBtnActive]}
+                  onPress={() => setInnerTab(key)}>
+                  <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
-          <View style={styles.inviteBox}>
+          {innerTab === 'overview' && (
             <View>
-              <Text style={styles.inviteLabel}>INVITE CODE</Text>
-              <Text style={styles.inviteCode}>{campaign.inviteCode}</Text>
-            </View>
-            <TouchableOpacity style={styles.shareBtn} onPress={handleShareInvite}>
-              <Text style={styles.shareBtnText}>Share Invite</Text>
-            </TouchableOpacity>
-          </View>
+              <View style={styles.progressWrap}>
+                <View style={styles.progressTop}>
+                  <Text style={styles.progressTitle}>
+                    Day {dayIndex} of {campaign.durationDays}
+                  </Text>
+                  <Text style={styles.progressSub}>
+                    {campaign.dailyMinutes}m/day •{' '}
+                    {formatTimeHM(campaign.triggerHour, campaign.triggerMinute)}
+                  </Text>
+                </View>
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      {width: `${campaignPct}%`, backgroundColor: colors.primary},
+                    ]}
+                  />
+                </View>
+              </View>
 
-          <Text style={styles.sectionLabel}>Testers & Tracker Health</Text>
-          <View style={styles.statsRow}>
-            <StatBox
-              label="Joined"
-              value={String(testers.length)}
-              color={colors.text}
-              selected={testerFilter === 'ALL'}
-              onPress={() => setTesterFilter('ALL')}
-            />
-            <StatBox
-              label="Active"
-              value={String(activeTesters.length)}
-              color={colors.info}
-              selected={testerFilter === 'ACTIVE'}
-              onPress={() => setTesterFilter(p => (p === 'ACTIVE' ? 'ALL' : 'ACTIVE'))}
-            />
-            <StatBox
-              label="Done Today"
-              value={String(completedToday)}
-              color={colors.success}
-              selected={testerFilter === 'DONE'}
-              onPress={() => setTesterFilter(p => (p === 'DONE' ? 'ALL' : 'DONE'))}
-            />
-            <StatBox
-              label="Left"
-              value={String(leftCount)}
-              color={colors.danger}
-              selected={testerFilter === 'LEFT'}
-              onPress={() => setTesterFilter(p => (p === 'LEFT' ? 'ALL' : 'LEFT'))}
-            />
-          </View>
+              <View style={styles.inviteRow}>
+                <View>
+                  <Text style={styles.inviteLbl}>INVITE CODE</Text>
+                  <Text style={styles.inviteCode}>{campaign.inviteCode}</Text>
+                </View>
+                <TouchableOpacity style={styles.shareBtn} onPress={handleShareInvite}>
+                  <Text style={styles.shareBtnText}>Share</Text>
+                </TouchableOpacity>
+              </View>
 
-          <View style={styles.trackerSummaryBox}>
-            <View style={styles.progressLabelRow}>
-              <Text style={styles.trackerSummaryTitle}>
-                Today's Goal Completion ({completedToday}/{activeTesters.length} active)
-              </Text>
-              <Text style={[styles.progressPct, {color: colors.success}]}>
-                {todayCompletionPct}%
-              </Text>
-            </View>
-            <View style={styles.progressTrack}>
-              <View
-                style={[
-                  styles.progressFill,
-                  {width: `${todayCompletionPct}%`, backgroundColor: colors.success},
-                ]}
-              />
-            </View>
-            <View style={styles.healthRow}>
-              <Text style={[styles.healthText, {color: colors.success}]}>
-                Tracking OK: {trackingOkCount}
-              </Text>
-              <Text style={[styles.healthText, {color: colors.warning}]}>
-                Perms Off: {revokedCount}
-              </Text>
-              <Text style={[styles.healthText, {color: colors.danger}]}>
-                Not Installed: {notInstalledCount}
-              </Text>
-            </View>
-          </View>
+              <View style={styles.miniStatsRow}>
+                <MiniStat
+                  label="Joined"
+                  value={testers.length}
+                  color={colors.text}
+                  onPress={() => openFilteredTesters('ALL')}
+                />
+                <MiniStat
+                  label="Done"
+                  value={completedToday}
+                  color={colors.success}
+                  onPress={() => openFilteredTesters('DONE')}
+                />
+                <MiniStat
+                  label="Perms Off"
+                  value={revokedCount}
+                  color={revokedCount > 0 ? colors.warning : colors.textMuted}
+                  onPress={() => openFilteredTesters('PERM_OFF')}
+                />
+                <MiniStat
+                  label="Not Installed"
+                  value={notInstalledCount}
+                  color={notInstalledCount > 0 ? colors.danger : colors.textMuted}
+                  onPress={() => openFilteredTesters('NOT_INSTALLED')}
+                />
+              </View>
 
-          {revokedCount > 0 && (
-            <TouchableOpacity
-              style={styles.warnBox}
-              onPress={() =>
-                setTesterFilter(prev => (prev === 'PERM_OFF' ? 'ALL' : 'PERM_OFF'))
-              }>
-              <Text style={[styles.warnText, {fontWeight: '700'}]}>
-                ⚠ {revokedCount} active tester{revokedCount > 1 ? 's have' : ' has'} required
-                permissions OFF (tracking & block screen will not work) — Tap to view
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          {notInstalledCount > 0 && (
-            <TouchableOpacity
-              style={[
-                styles.warnBox,
-                {backgroundColor: colors.dangerBg, borderColor: '#FECACA'},
-              ]}
-              onPress={() =>
-                setTesterFilter(prev =>
-                  prev === 'NOT_INSTALLED' ? 'ALL' : 'NOT_INSTALLED',
-                )
-              }>
-              <Text style={[styles.warnText, {color: colors.danger, fontWeight: '700'}]}>
-                {notInstalledCount} joined tester{notInstalledCount > 1 ? 's have' : ' has'} not
-                installed {campaign.appName} yet — Tap to view
-              </Text>
-            </TouchableOpacity>
-          )}
-
-          <TouchableOpacity style={styles.exportBtn} onPress={handleExportReport}>
-            <Text style={styles.exportBtnText}>Export Play Console Summary</Text>
-          </TouchableOpacity>
-
-          <View style={styles.subSection}>
-            <View style={styles.testerHeaderRow}>
-              <Text style={[styles.cardTitle, {marginBottom: 0}]}>
-                Tester Tracker ({filteredTesters.length})
-              </Text>
-              {testerFilter !== 'ALL' && (
-                <TouchableOpacity onPress={() => setTesterFilter('ALL')}>
-                  <Text style={styles.clearFilterText}>Show All</Text>
+              {(revokedCount > 0 || notInstalledCount > 0) && (
+                <TouchableOpacity
+                  style={styles.alertStrip}
+                  onPress={() =>
+                    openFilteredTesters(revokedCount > 0 ? 'PERM_OFF' : 'NOT_INSTALLED')
+                  }>
+                  <Text style={styles.alertStripText}>
+                    ⚠{' '}
+                    {revokedCount > 0
+                      ? `${revokedCount} tester(s) have permissions off`
+                      : `${notInstalledCount} tester(s) haven't installed yet`}{' '}
+                    — View →
+                  </Text>
                 </TouchableOpacity>
               )}
-            </View>
 
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.filterRow}>
-              {(
-                [
-                  ['ALL', `All (${testers.length})`],
-                  ['ACTIVE', `Active (${activeTesters.length})`],
-                  ['DONE', `Done Today (${completedToday})`],
-                  ['PERM_OFF', `Perms Off (${revokedCount})`],
-                  ['NOT_INSTALLED', `Not Installed (${notInstalledCount})`],
-                  ['LEFT', `Left (${leftCount})`],
-                ] as [TesterFilter, string][]
-              ).map(([key, label]) => {
-                const active = testerFilter === key;
-                return (
+              <View style={styles.actionRow}>
+                <TouchableOpacity
+                  style={styles.secondaryBtn}
+                  onPress={() => setEditingSettings(v => !v)}>
+                  <Text style={styles.secondaryBtnText}>
+                    {editingSettings ? 'Cancel' : 'Edit Rules'}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.secondaryBtn}
+                  onPress={handleExportReport}>
+                  <Text style={styles.secondaryBtnText}>Export</Text>
+                </TouchableOpacity>
+              </View>
+
+              {editingSettings && (
+                <View style={styles.editBox}>
+                  <View style={styles.ruleHintBox}>
+                    <Text style={styles.ruleHintText}>
+                      After{' '}
+                      <Text style={styles.ruleHintStrong}>
+                        {formatTimeHM(
+                          to24Hour(editHour12, editPeriod),
+                          Math.max(0, Math.min(59, Number(editMinute) || 0)),
+                        )}
+                      </Text>
+                      , if a tester has not used{' '}
+                      <Text style={styles.ruleHintStrong}>{campaign.appName}</Text> for at
+                      least{' '}
+                      <Text style={styles.ruleHintStrong}>
+                        {Math.max(1, Number(editMinutesPerDay) || 2)} min
+                      </Text>
+                      , opening any other app will show the block screen until they test{' '}
+                      {campaign.appName}.
+                    </Text>
+                  </View>
+                  <View style={styles.twoCol}>
+                    <View style={{flex: 0.9}}>
+                      <Text style={styles.label}>Hour</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editHour12}
+                        onChangeText={setEditHour12}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                      />
+                    </View>
+                    <View style={{flex: 0.9}}>
+                      <Text style={styles.label}>Min</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editMinute}
+                        onChangeText={setEditMinute}
+                        keyboardType="number-pad"
+                        maxLength={2}
+                      />
+                    </View>
+                    <View style={{flex: 1}}>
+                      <Text style={styles.label}>AM / PM</Text>
+                      <TouchableOpacity
+                        style={[styles.ampmBtn, styles.ampmBtnActive]}
+                        onPress={() =>
+                          setEditPeriod(p => (p === 'AM' ? 'PM' : 'AM'))
+                        }>
+                        <Text style={[styles.ampmText, styles.ampmTextActive]}>
+                          {editPeriod} ⇄
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{flex: 1}}>
+                      <Text style={styles.label}>Min/day</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={editMinutesPerDay}
+                        onChangeText={setEditMinutesPerDay}
+                        keyboardType="number-pad"
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.switchRow}>
+                    <Text style={styles.switchLabel}>Trigger on first unlock</Text>
+                    <Switch
+                      value={editFirstUnlock}
+                      onValueChange={setEditFirstUnlock}
+                      trackColor={{false: '#CBD5E1', true: '#93C5FD'}}
+                      thumbColor={editFirstUnlock ? colors.primary : '#64748B'}
+                    />
+                  </View>
+
+                  <TextInput
+                    style={[styles.input, {marginTop: 6}]}
+                    placeholder="Daily task"
+                    placeholderTextColor={colors.textSubtle}
+                    value={editMission}
+                    onChangeText={setEditMission}
+                  />
+
                   <TouchableOpacity
-                    key={key}
-                    style={[styles.filterPill, active && styles.filterPillActive]}
-                    onPress={() => setTesterFilter(key)}>
-                    <Text
-                      style={[
-                        styles.filterPillText,
-                        active && styles.filterPillTextActive,
-                      ]}>
-                      {label}
+                    style={styles.primaryBtn}
+                    onPress={handleSaveSettings}
+                    disabled={savingSettings}>
+                    <Text style={styles.primaryBtnText}>
+                      {savingSettings ? 'Saving...' : 'Save Changes'}
                     </Text>
                   </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-
-            <View style={styles.legendRow}>
-              <LegendItem color={colors.success} label="Done" />
-              <LegendItem color={colors.warning} label="Reminded / Snoozed" />
-              <LegendItem color={colors.danger} label="Locked / Perm Off" />
-              <LegendItem color={colors.surfaceAlt} label="No Data" border />
+                </View>
+              )}
             </View>
+          )}
 
-            {filteredTesters.length === 0 ? (
-              <Text style={styles.emptyText}>
-                {testers.length === 0
-                  ? `No testers have joined yet. Share invite code ${campaign.inviteCode}.`
-                  : 'No testers match this filter.'}
-              </Text>
-            ) : (
-              filteredTesters.map(t => {
-                const todayLog = t.dailyLogs?.[today];
-                const isLeft = t.membershipStatus === 'LEFT';
-                const targetMs =
-                  todayLog?.targetMs || campaign.dailyMinutes * 60 * 1000;
-                const usedMs = todayLog?.usedMs ?? 0;
-                const todayPct =
-                  targetMs > 0 ? Math.min(100, Math.round((usedMs / targetMs) * 100)) : 0;
+          {innerTab === 'testers' && (
+            <View>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                style={styles.filterRow}>
+                {(
+                  [
+                    ['ALL', `All (${testers.length})`],
+                    ['DONE', `Done (${completedToday})`],
+                    ['PERM_OFF', `Perms Off (${revokedCount})`],
+                    ['NOT_INSTALLED', `Not Installed (${notInstalledCount})`],
+                    ['LEFT', `Left (${leftCount})`],
+                  ] as [TesterFilter, string][]
+                ).map(([key, label]) => {
+                  const active = testerFilter === key;
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      style={[styles.filterPill, active && styles.filterPillActive]}
+                      onPress={() => setTesterFilter(key)}>
+                      <Text
+                        style={[
+                          styles.filterPillText,
+                          active && styles.filterPillTextActive,
+                        ]}>
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
 
-                let badgeLabel = 'Tracking OK';
-                let badgeBg = colors.successBg;
-                let badgeFg = colors.success;
+              <View style={styles.legendRow}>
+                <LegendDot color={colors.success} label="Done" />
+                <LegendDot color={colors.warning} label="Due" />
+                <LegendDot color={colors.danger} label="Issue" />
+                <LegendDot color={colors.surfaceAlt} label="Empty" />
+              </View>
 
-                if (isLeft) {
-                  badgeLabel = 'Left';
-                  badgeBg = colors.dangerBg;
-                  badgeFg = colors.danger;
-                } else if (t.targetInstalled === false) {
-                  badgeLabel = 'Not Installed';
-                  badgeBg = colors.dangerBg;
-                  badgeFg = colors.danger;
-                } else if (t.permissionRevoked) {
-                  badgeLabel = 'Perms Off';
-                  badgeBg = colors.warningBg;
-                  badgeFg = colors.warning;
-                } else if (todayLog?.state === 'COMPLETED') {
-                  badgeLabel = 'Done Today';
-                  badgeBg = colors.successBg;
-                  badgeFg = colors.success;
-                } else if (todayLog?.urgentPauseUsedToday) {
-                  badgeLabel = `Paused: ${todayLog.urgentPauseReason || 'Urgent'}`;
-                  badgeBg = colors.warningBg;
-                  badgeFg = colors.warning;
-                }
+              {filteredTesters.length === 0 ? (
+                <Text style={styles.emptyText}>No testers here yet.</Text>
+              ) : (
+                filteredTesters.map(t => {
+                  const todayLog = t.dailyLogs?.[today];
+                  const isLeft = t.membershipStatus === 'LEFT';
+                  const targetMs =
+                    todayLog?.targetMs || campaign.dailyMinutes * 60 * 1000;
+                  const usedMs = todayLog?.usedMs ?? 0;
+                  const pct =
+                    targetMs > 0 ? Math.min(100, Math.round((usedMs / targetMs) * 100)) : 0;
 
-                return (
-                  <View
-                    key={t.uid}
-                    style={[
-                      styles.testerCard,
-                      !isLeft && t.permissionRevoked && styles.testerCardWarn,
-                    ]}>
-                    <View style={styles.testerTopRow}>
-                      <View style={{flex: 1, marginRight: 8}}>
-                        <Text style={styles.testerName}>{t.displayName}</Text>
-                        {!!t.email && <Text style={styles.testerEmail}>{t.email}</Text>}
+                  let badgeText = 'OK';
+                  let badgeBg = colors.surfaceAlt;
+                  let badgeFg = colors.textMuted;
+
+                  if (isLeft) {
+                    badgeText = 'Left';
+                    badgeBg = colors.dangerBg;
+                    badgeFg = colors.danger;
+                  } else if (t.targetInstalled === false) {
+                    badgeText = 'Not Installed';
+                    badgeBg = colors.dangerBg;
+                    badgeFg = colors.danger;
+                  } else if (t.permissionRevoked) {
+                    badgeText = 'Perms Off';
+                    badgeBg = colors.warningBg;
+                    badgeFg = colors.warning;
+                  } else if (todayLog?.state === 'COMPLETED') {
+                    badgeText = 'Done';
+                    badgeBg = colors.successBg;
+                    badgeFg = colors.success;
+                  }
+
+                  return (
+                    <View
+                      key={t.uid}
+                      style={[
+                        styles.testerCard,
+                        !isLeft && t.permissionRevoked && styles.testerCardWarn,
+                      ]}>
+                      <View style={styles.testerTop}>
+                        <Text style={styles.testerName} numberOfLines={1}>
+                          {t.displayName}
+                        </Text>
+                        <View style={[styles.badge, {backgroundColor: badgeBg}]}>
+                          <Text style={[styles.badgeText, {color: badgeFg}]}>
+                            {badgeText}
+                          </Text>
+                        </View>
                       </View>
-                      <View style={[styles.badge, {backgroundColor: badgeBg}]}>
-                        <Text style={[styles.badgeText, {color: badgeFg}]}>{badgeLabel}</Text>
-                      </View>
-                    </View>
 
-                    {!isLeft && t.permissionRevoked && (
-                      <View style={styles.permWarnBanner}>
-                        <Text style={styles.permWarnBannerText}>
-                          Usage Access or Display Over Other Apps is OFF — tracking & block UI paused
+                      <View style={styles.testerProgressRow}>
+                        <Text style={styles.testerSub}>
+                          {formatDuration(usedMs)} / {formatDuration(targetMs)}
+                        </Text>
+                        <Text style={styles.testerSub}>
+                          {t.currentStreak}d streak • {t.totalCompletedDays}/{campaign.durationDays}d
                         </Text>
                       </View>
-                    )}
 
-                    <View style={styles.todayTrackerBox}>
-                      <View style={styles.progressLabelRow}>
-                        <Text style={styles.todayTrackerLabel}>
-                          Today: {formatDuration(usedMs)} / {formatDuration(targetMs)} ({todayPct}%)
-                        </Text>
-                        <Text style={styles.todayStateText}>
-                          {todayLog?.state ?? t.latestState ?? 'IDLE'}
-                        </Text>
-                      </View>
-                      <View style={styles.progressTrack}>
+                      <View style={[styles.progressTrack, {marginTop: 5}]}>
                         <View
                           style={[
                             styles.progressFill,
                             {
-                              width: `${todayPct}%`,
+                              width: `${pct}%`,
                               backgroundColor:
                                 todayLog?.state === 'COMPLETED'
                                   ? colors.success
-                                  : colors.info,
+                                  : colors.primary,
                             },
                           ]}
                         />
                       </View>
-                    </View>
 
-                    <View style={styles.testerMetricsRow}>
-                      <Text style={styles.metricText}>
-                        Streak: <Text style={styles.metricStrong}>{t.currentStreak}d</Text>
-                      </Text>
-                      <Text style={styles.metricText}>
-                        Completed:{' '}
-                        <Text style={styles.metricStrong}>
-                          {t.totalCompletedDays}/{campaign.durationDays}d
-                        </Text>
-                      </Text>
-                      <Text style={styles.metricText}>
-                        Seen: <Text style={styles.metricStrong}>{formatLastSeen(t.lastSeenAt)}</Text>
-                      </Text>
+                      <View style={styles.dayDots}>
+                        {dateKeys.map((dk, idx) => {
+                          const log = t.dailyLogs?.[dk];
+                          let dotBg = colors.surfaceAlt;
+                          let dotFg = colors.textMuted;
+                          if (log?.state === 'COMPLETED') {
+                            dotBg = colors.success;
+                            dotFg = '#FFFFFF';
+                          } else if (log?.state === 'STRICT_LOCK' || log?.permissionRevoked) {
+                            dotBg = colors.danger;
+                            dotFg = '#FFFFFF';
+                          } else if (log?.state === 'SNOOZED' || log?.state === 'TRIGGERED') {
+                            dotBg = colors.warning;
+                            dotFg = '#FFFFFF';
+                          }
+                          return (
+                            <View
+                              key={dk}
+                              style={[
+                                styles.dot,
+                                {backgroundColor: dotBg},
+                                dk === today && styles.dotToday,
+                              ]}>
+                              <Text style={[styles.dotNum, {color: dotFg}]}>{idx + 1}</Text>
+                            </View>
+                          );
+                        })}
+                      </View>
                     </View>
+                  );
+                })
+              )}
+            </View>
+          )}
 
-                    <View style={styles.dayDots}>
-                      {dateKeys.map((dk, idx) => {
-                        const log = t.dailyLogs?.[dk];
-                        let dotBg = colors.surfaceAlt;
-                        let dotFg = colors.textMuted;
-                        if (log?.state === 'COMPLETED') {
-                          dotBg = colors.success;
-                          dotFg = '#FFFFFF';
-                        } else if (log?.state === 'STRICT_LOCK' || log?.permissionRevoked) {
-                          dotBg = colors.danger;
-                          dotFg = '#FFFFFF';
-                        } else if (log?.state === 'SNOOZED' || log?.state === 'TRIGGERED') {
-                          dotBg = colors.warning;
-                          dotFg = '#FFFFFF';
-                        }
-                        return (
-                          <View
-                            key={dk}
-                            style={[
-                              styles.dot,
-                              {backgroundColor: dotBg},
-                              dk === today && styles.dotToday,
-                            ]}>
-                            <Text style={[styles.dotNum, {color: dotFg}]}>{idx + 1}</Text>
-                          </View>
-                        );
-                      })}
+          {innerTab === 'feedback' && (
+            <View>
+              {feedback.length === 0 ? (
+                <Text style={styles.emptyText}>No feedback yet.</Text>
+              ) : (
+                feedback.slice(0, 15).map(item => (
+                  <View key={item.id} style={styles.fbItem}>
+                    <View style={styles.fbTop}>
+                      <Text style={styles.fbAuthor}>
+                        {item.displayName} • {item.dateKey}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.fbCat,
+                          {
+                            color:
+                              item.category === 'BUG'
+                                ? colors.danger
+                                : item.category === 'IDEA'
+                                ? colors.info
+                                : colors.success,
+                          },
+                        ]}>
+                        {item.category}
+                      </Text>
                     </View>
+                    <Text style={styles.fbMsg}>{item.message}</Text>
                   </View>
-                );
-              })
-            )}
-          </View>
-
-          <View style={styles.subSection}>
-            <Text style={styles.cardTitle}>Recent Feedback ({feedback.length})</Text>
-            {feedback.length === 0 ? (
-              <Text style={styles.emptyText}>No feedback logged yet.</Text>
-            ) : (
-              feedback.slice(0, 12).map(item => (
-                <View key={item.id} style={styles.fbItem}>
-                  <View style={styles.fbTop}>
-                    <Text style={styles.fbAuthor}>
-                      {item.displayName} • {item.dateKey}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.fbCat,
-                        {
-                          color:
-                            item.category === 'BUG'
-                              ? colors.danger
-                              : item.category === 'IDEA'
-                              ? colors.info
-                              : colors.success,
-                        },
-                      ]}>
-                      {item.category}
-                    </Text>
-                  </View>
-                  <Text style={styles.fbMsg}>{item.message}</Text>
-                </View>
-              ))
-            )}
-          </View>
+                ))
+              )}
+            </View>
+          )}
         </View>
       )}
     </View>
   );
 };
 
-const StatBox: React.FC<{
+const MiniStat: React.FC<{
   label: string;
-  value: string;
+  value: number;
   color: string;
-  selected?: boolean;
-  onPress?: () => void;
-}> = ({label, value, color, selected, onPress}) => (
-  <TouchableOpacity
-    style={[
-      styles.statBox,
-      selected && {borderColor: color, borderWidth: 1.5, backgroundColor: colors.surface},
-    ]}
-    activeOpacity={0.75}
-    onPress={onPress}>
-    <Text style={[styles.statVal, {color}]}>{value}</Text>
-    <Text style={styles.statLbl}>{label}</Text>
+  onPress: () => void;
+}> = ({label, value, color, onPress}) => (
+  <TouchableOpacity style={styles.miniStat} onPress={onPress} activeOpacity={0.7}>
+    <Text style={[styles.miniStatVal, {color}]}>{value}</Text>
+    <Text style={styles.miniStatLbl}>{label}</Text>
   </TouchableOpacity>
 );
 
-const LegendItem: React.FC<{color: string; label: string; border?: boolean}> = ({
-  color,
-  label,
-  border,
-}) => (
+const LegendDot: React.FC<{color: string; label: string}> = ({color, label}) => (
   <View style={styles.legendItem}>
-    <View
-      style={[
-        styles.legendSwatch,
-        {backgroundColor: color},
-        border && {borderWidth: 1, borderColor: colors.border},
-      ]}
-    />
+    <View style={[styles.legendSwatch, {backgroundColor: color}]} />
     <Text style={styles.legendText}>{label}</Text>
   </View>
 );
@@ -847,15 +906,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
-  heading: {color: colors.text, fontSize: 20, fontWeight: '800'},
+  heading: {color: colors.text, fontSize: 21, fontWeight: '800'},
   newBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    paddingVertical: 8,
     borderRadius: 10,
   },
   newBtnText: {color: '#FFFFFF', fontWeight: '700', fontSize: 13},
   overviewCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderRadius: 14,
+    paddingVertical: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    marginBottom: 14,
+  },
+  overviewStat: {flex: 1, alignItems: 'center'},
+  overviewDivider: {width: 1, height: 28, backgroundColor: colors.border},
+  overviewVal: {fontSize: 20, fontWeight: '800'},
+  overviewLbl: {color: colors.textMuted, fontSize: 11.5, marginTop: 2, fontWeight: '600'},
+  card: {
     backgroundColor: colors.surface,
     borderRadius: 14,
     padding: 14,
@@ -863,324 +936,243 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     marginBottom: 12,
   },
-  overviewTitle: {
-    color: colors.textMuted,
-    fontSize: 11.5,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  overviewGrid: {flexDirection: 'row', gap: 8},
-  overviewStat: {
-    flex: 1,
-    backgroundColor: colors.bg,
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  overviewVal: {fontSize: 19, fontWeight: '800'},
-  overviewLbl: {color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600'},
-  card: {
-    backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 12,
-  },
-  cardTitle: {color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: 10},
-  label: {color: colors.textMuted, fontSize: 12, fontWeight: '600', marginBottom: 5, marginTop: 8},
+  cardTitle: {color: colors.text, fontSize: 15.5, fontWeight: '700', marginBottom: 10},
+  label: {color: colors.textMuted, fontSize: 11, fontWeight: '600', marginBottom: 4, marginTop: 8},
   input: {
     backgroundColor: colors.bg,
     color: colors.text,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingHorizontal: 11,
+    paddingVertical: 9,
+    fontSize: 13.5,
   },
-  twoCol: {flexDirection: 'row', gap: 10},
+  twoCol: {flexDirection: 'row', gap: 8},
+  ampmRow: {flexDirection: 'row', gap: 4},
+  ampmBtn: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  ampmBtnActive: {backgroundColor: colors.primary, borderColor: colors.primary},
+  ampmText: {color: colors.textMuted, fontSize: 12, fontWeight: '700'},
+  ampmTextActive: {color: '#FFFFFF'},
   switchRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginTop: 12,
-    marginBottom: 4,
+    marginTop: 10,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
-  switchLabel: {color: colors.text, fontSize: 13, flex: 1, marginRight: 8},
+  switchLabel: {color: colors.text, fontSize: 13, fontWeight: '600', flex: 1, marginRight: 8},
   primaryBtn: {
     backgroundColor: colors.primary,
     borderRadius: 10,
-    paddingVertical: 13,
+    paddingVertical: 12,
     alignItems: 'center',
-    marginTop: 14,
+    marginTop: 12,
   },
-  primaryBtnText: {color: '#FFFFFF', fontSize: 15, fontWeight: '700'},
+  primaryBtnText: {color: '#FFFFFF', fontSize: 14, fontWeight: '700'},
   accordionCard: {
     backgroundColor: colors.surface,
     borderRadius: 14,
     borderWidth: 1,
     borderColor: colors.border,
-    marginBottom: 12,
+    marginBottom: 10,
     overflow: 'hidden',
   },
-  accordionCardOpen: {
-    borderColor: colors.primary,
-  },
+  accordionCardOpen: {borderColor: colors.primary},
   accordionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 14,
   },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  appName: {color: colors.text, fontSize: 17, fontWeight: '800', flexShrink: 1},
-  statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  statusBadgeText: {fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4},
-  headerMetricsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 8,
-  },
-  headerMetricPill: {
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  headerMetricText: {color: colors.textMuted, fontSize: 11.5},
-  headerMetricStrong: {color: colors.text, fontWeight: '700'},
-  chevron: {color: colors.textMuted, fontSize: 13, fontWeight: '700'},
+  headerTitleRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  appName: {color: colors.text, fontSize: 16.5, fontWeight: '800', flexShrink: 1},
+  statusPill: {paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6},
+  statusPillText: {fontSize: 10.5, fontWeight: '700'},
+  headerMetaRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5},
+  headerMetaText: {color: colors.textMuted, fontSize: 12, fontWeight: '500'},
+  headerDot: {color: colors.textSubtle, fontSize: 12},
+  chevron: {color: colors.textSubtle, fontSize: 12, fontWeight: '700'},
   accordionBody: {
     borderTopWidth: 1,
     borderTopColor: colors.border,
     padding: 14,
-    paddingTop: 12,
   },
-  pkg: {color: colors.textSubtle, fontSize: 12},
-  campaignProgressBox: {
-    marginTop: 10,
+  segmentRow: {
+    flexDirection: 'row',
     backgroundColor: colors.bg,
     borderRadius: 10,
-    padding: 12,
+    padding: 3,
+    marginBottom: 12,
     borderWidth: 1,
     borderColor: colors.border,
   },
-  progressLabelRow: {
+  segmentBtn: {
+    flex: 1,
+    paddingVertical: 7,
+    alignItems: 'center',
+    borderRadius: 8,
+  },
+  segmentBtnActive: {backgroundColor: colors.surface},
+  segmentText: {color: colors.textMuted, fontSize: 12.5, fontWeight: '600'},
+  segmentTextActive: {color: colors.primary, fontWeight: '700'},
+  progressWrap: {marginBottom: 12},
+  progressTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
     marginBottom: 6,
   },
   progressTitle: {color: colors.text, fontSize: 13, fontWeight: '700'},
-  progressPct: {color: colors.primary, fontSize: 13, fontWeight: '800'},
+  progressSub: {color: colors.textMuted, fontSize: 12},
   progressTrack: {
-    height: 7,
+    height: 6,
     backgroundColor: colors.surfaceAlt,
     borderRadius: 4,
     overflow: 'hidden',
   },
   progressFill: {height: '100%', borderRadius: 4},
-  meta: {color: colors.textMuted, fontSize: 12, marginTop: 8},
-  inviteBox: {
+  inviteRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     backgroundColor: colors.primarySoft,
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
   },
-  inviteLabel: {color: colors.primary, fontSize: 10, fontWeight: '700'},
-  inviteCode: {color: colors.text, fontSize: 22, fontWeight: '800', letterSpacing: 2},
+  inviteLbl: {color: colors.primary, fontSize: 10, fontWeight: '700'},
+  inviteCode: {color: colors.text, fontSize: 19, fontWeight: '800', letterSpacing: 1.5},
   shareBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 9,
+    paddingVertical: 7,
+    borderRadius: 8,
   },
-  shareBtnText: {color: '#FFFFFF', fontWeight: '700', fontSize: 13},
-  sectionLabel: {
-    color: colors.textMuted,
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 14,
-    marginBottom: 6,
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  statsRow: {flexDirection: 'row', gap: 8},
-  statBox: {
+  shareBtnText: {color: '#FFFFFF', fontWeight: '700', fontSize: 12.5},
+  miniStatsRow: {flexDirection: 'row', gap: 8, marginBottom: 10},
+  miniStat: {
     flex: 1,
     backgroundColor: colors.bg,
     borderRadius: 10,
-    paddingVertical: 10,
+    paddingVertical: 9,
     alignItems: 'center',
     borderWidth: 1,
     borderColor: colors.border,
   },
-  statVal: {fontSize: 18, fontWeight: '800'},
-  statLbl: {color: colors.textMuted, fontSize: 11, marginTop: 2},
-  trackerSummaryBox: {
-    marginTop: 10,
-    backgroundColor: colors.bg,
-    borderRadius: 10,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  trackerSummaryTitle: {color: colors.text, fontSize: 12.5, fontWeight: '700'},
-  healthRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  healthText: {fontSize: 11.5, fontWeight: '700'},
-  warnBox: {
+  miniStatVal: {fontSize: 17, fontWeight: '800'},
+  miniStatLbl: {color: colors.textMuted, fontSize: 10.5, marginTop: 2, fontWeight: '600'},
+  alertStrip: {
     backgroundColor: colors.warningBg,
-    borderRadius: 10,
-    padding: 10,
-    marginTop: 12,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
-  },
-  warnText: {color: '#92400E', fontSize: 12, lineHeight: 17},
-  exportBtn: {
-    marginTop: 12,
-    backgroundColor: colors.surfaceAlt,
-    borderRadius: 10,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  exportBtnText: {color: colors.text, fontWeight: '700', fontSize: 13},
-  subSection: {
-    marginTop: 16,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  testerHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
     marginBottom: 10,
   },
-  clearFilterText: {color: colors.primary, fontSize: 13, fontWeight: '700'},
-  filterRow: {marginBottom: 10},
+  alertStripText: {color: '#92400E', fontSize: 12, fontWeight: '700'},
+  actionRow: {flexDirection: 'row', gap: 8},
+  secondaryBtn: {
+    flex: 1,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 9,
+    paddingVertical: 9,
+    alignItems: 'center',
+  },
+  secondaryBtnText: {color: colors.text, fontSize: 12.5, fontWeight: '700'},
+  editBox: {
+    marginTop: 10,
+    padding: 12,
+    backgroundColor: colors.bg,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  ruleHintBox: {
+    backgroundColor: colors.primarySoft,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 8,
+  },
+  ruleHintText: {color: colors.text, fontSize: 12, lineHeight: 17},
+  ruleHintStrong: {color: colors.primary, fontWeight: '700'},
+  filterRow: {marginBottom: 8},
   filterPill: {
     backgroundColor: colors.bg,
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 16,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     marginRight: 6,
   },
   filterPillActive: {backgroundColor: colors.primary, borderColor: colors.primary},
-  filterPillText: {color: colors.textMuted, fontSize: 12, fontWeight: '600'},
+  filterPillText: {color: colors.textMuted, fontSize: 11.5, fontWeight: '600'},
   filterPillTextActive: {color: '#FFFFFF'},
   legendRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    backgroundColor: colors.bg,
-    borderRadius: 8,
-    marginBottom: 10,
+    gap: 14,
+    marginBottom: 8,
   },
   legendItem: {flexDirection: 'row', alignItems: 'center', gap: 5},
-  legendSwatch: {width: 10, height: 10, borderRadius: 3},
-  legendText: {color: colors.textMuted, fontSize: 11, fontWeight: '600'},
+  legendSwatch: {width: 8, height: 8, borderRadius: 4},
+  legendText: {color: colors.textSubtle, fontSize: 11},
   emptyText: {color: colors.textMuted, fontSize: 13},
   testerCard: {
     backgroundColor: colors.bg,
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 10,
-  },
-  testerCardWarn: {
-    borderColor: '#F59E0B',
-    borderWidth: 1.5,
-  },
-  permWarnBanner: {
-    backgroundColor: colors.warningBg,
-    borderRadius: 8,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
+    borderRadius: 10,
+    padding: 11,
     marginTop: 8,
-    borderWidth: 1,
-    borderColor: '#FDE68A',
   },
-  permWarnBannerText: {
-    color: '#92400E',
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  testerTopRow: {
+  testerCardWarn: {borderColor: '#F59E0B', borderWidth: 1.5},
+  testerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  testerName: {color: colors.text, fontSize: 14.5, fontWeight: '700'},
-  testerEmail: {color: colors.textSubtle, fontSize: 11.5, marginTop: 1},
-  badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 7,
-  },
-  badgeText: {fontSize: 11, fontWeight: '700'},
-  todayTrackerBox: {marginTop: 10},
-  todayTrackerLabel: {color: colors.text, fontSize: 12, fontWeight: '600'},
-  todayStateText: {color: colors.textMuted, fontSize: 11, fontWeight: '700'},
-  testerMetricsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 8,
   },
-  metricText: {color: colors.textMuted, fontSize: 11.5},
-  metricStrong: {color: colors.text, fontWeight: '700'},
-  dayDots: {flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 10},
+  testerName: {color: colors.text, fontSize: 14, fontWeight: '700', flex: 1},
+  badge: {paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6},
+  badgeText: {fontSize: 10.5, fontWeight: '700'},
+  testerProgressRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  testerSub: {color: colors.textMuted, fontSize: 11.5},
+  dayDots: {flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 8},
   dot: {
-    width: 24,
-    height: 24,
-    borderRadius: 6,
+    width: 21,
+    height: 21,
+    borderRadius: 5,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dotToday: {borderWidth: 1.5, borderColor: colors.text},
-  dotNum: {fontSize: 10.5, fontWeight: '700'},
+  dotNum: {fontSize: 9.5, fontWeight: '700'},
   fbItem: {
     borderTopWidth: 1,
     borderTopColor: colors.border,
-    paddingTop: 10,
+    paddingTop: 9,
     marginTop: 8,
   },
   fbTop: {flexDirection: 'row', justifyContent: 'space-between'},
   fbAuthor: {color: colors.textMuted, fontSize: 11.5, fontWeight: '600'},
   fbCat: {fontSize: 11, fontWeight: '800'},
-  fbMsg: {color: colors.text, fontSize: 13, marginTop: 4},
+  fbMsg: {color: colors.text, fontSize: 13, marginTop: 3},
 });

@@ -1,6 +1,10 @@
+import groovy.json.JsonSlurper
+
 apply plugin: "com.android.application"
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
+
+def pkgJson = new JsonSlurper().parse(file("../../package.json"))
 
 /**
  * This is the configuration block to customize your React Native Android app.
@@ -82,8 +86,8 @@ android {
         applicationId "com.testsync"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode (pkgJson.versionCode ?: 1) as int
+        versionName (pkgJson.version ?: "1.0.0").toString()
     }
     signingConfigs {
         debug {

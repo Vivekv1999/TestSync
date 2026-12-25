@@ -19,23 +19,20 @@ Complete reference for versioning, signing, and building **Test Sync** (`com.tes
 
 ---
 
-## 2. How to Change App Version
+## 2. How to Change App Version (Single Place)
 
-Before every new build or Play Store upload, update the version in **`android\app\build.gradle`** inside `android { defaultConfig { ... } }`:
+Before every new build or Play Store upload, update **`package.json`**—`android\app\build.gradle`, the APK, and the Profile screen UI all read from it automatically:
 
-```gradle
-defaultConfig {
-    applicationId "com.testsync"
-    minSdkVersion rootProject.ext.minSdkVersion
-    targetSdkVersion rootProject.ext.targetSdkVersion
-    versionCode 1        // Increment by +1 for every upload (1 -> 2 -> 3...)
-    versionName "1.0"    // User-facing version ("1.0" -> "1.0.1" -> "1.1.0")
+```json
+{
+  "name": "com.testsync",
+  "version": "1.0.0",
+  "versionCode": 1
 }
 ```
 
-- **`versionCode`** (integer): Google Play **requires** this to be strictly higher than the previous upload.
-- **`versionName`** (string): Version shown to users on the Play Store and in Android App Info.
-- *(Optional)* Keep `"version"` in **`package.json`** in sync with `versionName`.
+- **`versionCode`** (integer): Increment by `+1` for every new upload (`1` → `2` → `3`...). Google Play requires this to be higher than the previous upload.
+- **`version`** (string): User-facing version shown on the Play Store, in Android App Info, and in the app's Profile screen (`"1.0.0"` → `"1.0.1"` → `"1.1.0"`).
 
 ---
 

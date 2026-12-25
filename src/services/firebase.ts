@@ -169,6 +169,29 @@ export const FirebaseService = {
     return campaign;
   },
 
+  async updateCampaignSettings(
+    campaignId: string,
+    updates: {
+      dailyMinutes: number;
+      triggerHour: number;
+      triggerMinute: number;
+      triggerOnFirstUnlock: boolean;
+      dailyMission: string;
+    },
+  ): Promise<void> {
+    await setDoc(
+      doc(db(), 'campaigns', campaignId),
+      {
+        dailyMinutes: Math.max(1, updates.dailyMinutes || 2),
+        triggerHour: Math.max(0, Math.min(23, updates.triggerHour)),
+        triggerMinute: Math.max(0, Math.min(59, updates.triggerMinute)),
+        triggerOnFirstUnlock: Boolean(updates.triggerOnFirstUnlock),
+        dailyMission: updates.dailyMission.trim(),
+      },
+      {merge: true},
+    );
+  },
+
   async updateCampaignRule(
     campaignId: string,
     patch: Partial<
@@ -351,7 +374,20 @@ export const FirebaseService = {
     onUpdate: (campaigns: Campaign[]) => void,
   ) {
     const membershipsRef = collection(db(), 'users', uid, 'memberships');
-    return onSnapshot(membershipsRef, async snap => {
+    let campaignUnsubs: Array<() => void> = [];
+    const campaignMap: Record<string, Campaign> = {};
+
+    const emitSorted = () => {
+      onUpdate(
+        Object.values(campaignMap).sort((a, b) => b.createdAt - a.createdAt),
+      );
+    };
+
+    const unsubMemberships = onSnapshot(membershipsRef, snap => {
+      campaignUnsubs.forEach(u => u());
+      campaignUnsubs = [];
+      Object.keys(campaignMap).forEach(k => delete campaignMap[k]);
+
       const ids = snap.docs
         .filter(d => d.data()?.membershipStatus !== 'LEFT')
         .map(d => d.id);
@@ -361,19 +397,22 @@ export const FirebaseService = {
         return;
       }
 
-      const results = await Promise.all(
-        ids.map(async id => {
-          const cDoc = await getDoc(doc(db(), 'campaigns', id));
-          return docExists(cDoc) ? (cDoc.data() as Campaign) : null;
+      campaignUnsubs = ids.map(id =>
+        onSnapshot(doc(db(), 'campaigns', id), cSnap => {
+          if (docExists(cSnap)) {
+            campaignMap[id] = cSnap.data() as Campaign;
+          } else {
+            delete campaignMap[id];
+          }
+          emitSorted();
         }),
       );
-
-      onUpdate(
-        results
-          .filter((c): c is Campaign => c !== null)
-          .sort((a, b) => b.createdAt - a.createdAt),
-      );
     });
+
+    return () => {
+      campaignUnsubs.forEach(u => u());
+      unsubMemberships();
+    };
   },
 
   subscribeCampaignTesters(

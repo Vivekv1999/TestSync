@@ -1,17 +1,21 @@
 package com.testsync
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -31,6 +35,19 @@ class BlockerService : Service() {
     private var lastStateHash: String = ""
     private var lastNotifText: String = ""
     private var isLoopRunning = false
+
+    private val unlockReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != Intent.ACTION_USER_PRESENT) return
+            val rules = RuleStore.getActiveRulesToday(this@BlockerService)
+            val unlockRules = rules.filter { it.triggerOnFirstUnlock }
+            if (unlockRules.isEmpty()) return
+            RuleStore.ensureTodayInitialized(this@BlockerService)
+            if (RuleStore.isFirstUnlockHandledToday(this@BlockerService)) return
+            RuleStore.markFirstUnlockHandledToday(this@BlockerService)
+            triggerUnlockRules(unlockRules)
+        }
+    }
 
     private val tickRunnable = object : Runnable {
         override fun run() {
@@ -64,6 +81,13 @@ class BlockerService : Service() {
             }
         }
         callMonitor.start()
+
+        val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(unlockReceiver, filter)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -73,6 +97,18 @@ class BlockerService : Service() {
         val skipUsed = RuleStore.isSkipUsedToday(this)
 
         when (intent?.action) {
+            ACTION_START -> {
+                val unlockRules = activeRules.filter { it.triggerOnFirstUnlock }
+                if (unlockRules.isNotEmpty()) {
+                    val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+                    val km = getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
+                    if (pm.isInteractive && !km.isKeyguardLocked) {
+                        RuleStore.markFirstUnlockHandledToday(this)
+                        triggerUnlockRules(unlockRules)
+                    }
+                }
+            }
+
             ACTION_TRIGGER_NOW -> {
                 activeRules.forEach { rule ->
                     val snap = RuleStore.getSnapshot(this, rule)
@@ -85,14 +121,7 @@ class BlockerService : Service() {
             }
 
             ACTION_TRIGGER_UNLOCK -> {
-                activeRules.filter { it.triggerOnFirstUnlock }.forEach { rule ->
-                    val snap = RuleStore.getSnapshot(this, rule)
-                    if (snap.state == DailyRuleState.PENDING || snap.state == DailyRuleState.IDLE) {
-                        val next = if (skipUsed) DailyRuleState.STRICT_LOCK else DailyRuleState.TRIGGERED
-                        RuleStore.setState(this, rule.campaignId, next)
-                    }
-                }
-                emitAllStates()
+                triggerUnlockRules(activeRules.filter { it.triggerOnFirstUnlock })
             }
 
             ACTION_TRIGGER_DUE -> {
@@ -137,10 +166,23 @@ class BlockerService : Service() {
     }
 
     override fun onDestroy() {
+        runCatching { unregisterReceiver(unlockReceiver) }
         stopMonitoring()
         callMonitor.stop()
         overlay.destroy()
         super.onDestroy()
+    }
+
+    private fun triggerUnlockRules(unlockRules: List<ActiveRule>) {
+        val skipUsed = RuleStore.isSkipUsedToday(this)
+        unlockRules.forEach { rule ->
+            val snap = RuleStore.getSnapshot(this, rule)
+            if (snap.state == DailyRuleState.PENDING || snap.state == DailyRuleState.IDLE) {
+                val next = if (skipUsed) DailyRuleState.STRICT_LOCK else DailyRuleState.TRIGGERED
+                RuleStore.setState(this, rule.campaignId, next)
+            }
+        }
+        emitAllStates()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -193,19 +235,35 @@ class BlockerService : Service() {
 
         val now = System.currentTimeMillis()
         val snoozeUntil = RuleStore.getSnoozeUntilMs(this)
+        val skipUsed = RuleStore.isSkipUsedToday(this)
+        val cal = Calendar.getInstance()
+        val nowMins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 
         // Update usage and transitions for every active campaign
         rules.forEach { rule ->
             val usedMs = UsageTracker.getTodayForegroundMs(this, rule.packageName)
             RuleStore.updateUsedMs(this, rule.campaignId, usedMs)
             val snap = RuleStore.getSnapshot(this, rule)
+            val deadlineMins = rule.triggerHour * 60 + rule.triggerMinute
 
             if (usedMs >= rule.dailyTargetMs) {
                 if (snap.state != DailyRuleState.COMPLETED) {
                     RuleStore.setState(this, rule.campaignId, DailyRuleState.COMPLETED)
                 }
+            } else if (snap.state == DailyRuleState.COMPLETED) {
+                val next = if (nowMins >= deadlineMins || rule.triggerOnFirstUnlock) {
+                    if (skipUsed) DailyRuleState.STRICT_LOCK else DailyRuleState.TRIGGERED
+                } else {
+                    DailyRuleState.PENDING
+                }
+                RuleStore.setState(this, rule.campaignId, next)
             } else if (snap.state == DailyRuleState.SNOOZED && snoozeUntil > 0L && now >= snoozeUntil) {
                 RuleStore.setState(this, rule.campaignId, DailyRuleState.STRICT_LOCK)
+            } else if (nowMins >= deadlineMins && (snap.state == DailyRuleState.PENDING || snap.state == DailyRuleState.IDLE)) {
+                val next = if (skipUsed) DailyRuleState.STRICT_LOCK else DailyRuleState.TRIGGERED
+                RuleStore.setState(this, rule.campaignId, next)
+            } else if (nowMins < deadlineMins && !rule.triggerOnFirstUnlock && snap.state == DailyRuleState.TRIGGERED) {
+                RuleStore.setState(this, rule.campaignId, DailyRuleState.PENDING)
             }
         }
 

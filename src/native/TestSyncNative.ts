@@ -11,6 +11,7 @@ import {
   PermissionStatuses,
   RuleStatusSnapshot,
 } from '../types/models';
+import pkg from '../../package.json';
 
 const native = NativeModules.TestSyncNative;
 const isAndroidNativeReady = Platform.OS === 'android' && Boolean(native);
@@ -143,5 +144,15 @@ export const TestSyncNative = {
   async triggerDeveloperAlertTest(): Promise<boolean> {
     if (!isAndroidNativeReady) return false;
     return native.triggerDeveloperAlertTest();
+  },
+
+  async getAppVersion(): Promise<{versionName: string; versionCode: number}> {
+    if (!isAndroidNativeReady || typeof native.getAppVersion !== 'function') {
+      return {
+        versionName: pkg.version || '1.0.0',
+        versionCode: pkg.versionCode || 1,
+      };
+    }
+    return native.getAppVersion();
   },
 };

@@ -12,6 +12,7 @@ import {
   TextInput,
   ToastAndroid,
   TouchableOpacity,
+  Vibration,
   View,
 } from 'react-native';
 import {useApp} from '../context/AppContext';
@@ -278,12 +279,15 @@ const CampaignAccordionItem: React.FC<{
   onOpenReport: (testers: CampaignTester[], feedback: FeedbackEntry[]) => void;
   onEditRules: () => void;
 }> = ({campaign, expanded, onToggle, onOpenTester, onOpenReport, onEditRules}) => {
+  const {devAlertSettings} = useApp();
   const {showDialog} = useDialog();
   const [testers, setTesters] = useState<CampaignTester[]>([]);
   const [feedback, setFeedback] = useState<FeedbackEntry[]>([]);
   const [innerTab, setInnerTab] = useState<AccordionTab>('overview');
   const [testerFilter, setTesterFilter] = useState<TesterFilter>('ALL');
   const [copiedCode, setCopiedCode] = useState(false);
+  const [alertDismissedDate, setAlertDismissedDate] = useState<string | null>(null);
+  const rangTodayRef = useRef<string | null>(null);
 
   useEffect(() => {
     const unsubT = FirebaseService.subscribeCampaignTesters(campaign.id, setTesters);
@@ -383,6 +387,23 @@ const CampaignAccordionItem: React.FC<{
   };
 
   const pendingTodayCount = Math.max(0, activeTesters.length - completedToday);
+  const nowObj = new Date();
+  const nowMins = nowObj.getHours() * 60 + nowObj.getMinutes();
+  const alertMins = devAlertSettings.hour * 60 + devAlertSettings.minute;
+  const isFireAlertActive =
+    devAlertSettings.enabled &&
+    isRunning &&
+    nowMins >= alertMins &&
+    pendingTodayCount > 0 &&
+    alertDismissedDate !== today;
+
+  useEffect(() => {
+    if (isFireAlertActive && rangTodayRef.current !== today) {
+      rangTodayRef.current = today;
+      Vibration.vibrate([0, 350, 150, 350]);
+    }
+  }, [isFireAlertActive, today]);
+
   const topTesters = [...activeTesters]
     .sort((a, b) => b.totalCompletedDays - a.totalCompletedDays || b.currentStreak - a.currentStreak)
     .slice(0, 3);
@@ -445,30 +466,90 @@ const CampaignAccordionItem: React.FC<{
 
   const accent = getAppAccent(campaign.appName);
   const initial = (campaign.appName || 'A').trim().charAt(0).toUpperCase();
+  const allDoneToday =
+    activeTesters.length > 0 && completedToday === activeTesters.length;
+  const isSuccessCard = isEnded;
 
   return (
-    <View style={[styles.accordionCard, expanded && styles.accordionCardOpen]}>
+    <View
+      style={[
+        styles.accordionCard,
+        isFireAlertActive
+          ? styles.accordionCardFire
+          : isSuccessCard
+          ? styles.accordionCardSuccess
+          : revokedCount > 0 && styles.accordionCardWarn,
+        expanded && styles.accordionCardOpen,
+      ]}>
       <TouchableOpacity
         style={styles.accordionHeader}
         activeOpacity={0.78}
         onPress={onToggle}>
-        <View style={[styles.appAvatar, {backgroundColor: accent.bg}]}>
-          <Text style={[styles.appAvatarText, {color: accent.fg}]}>{initial}</Text>
+        {/* Full-card day-by-day battery fill */}
+        {!isFireAlertActive && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.cardBatteryFill,
+              {
+                width: `${campaignPct}%`,
+                backgroundColor: isEnded
+                  ? 'rgba(16, 185, 129, 0.16)'
+                  : 'rgba(16, 185, 129, 0.12)',
+              },
+            ]}
+          />
+        )}
+
+        <View
+          style={[
+            styles.appAvatar,
+            {
+              backgroundColor: isFireAlertActive
+                ? '#FFFFFF'
+                : isSuccessCard
+                ? '#FFFFFF'
+                : accent.bg,
+            },
+          ]}>
+          <Text
+            style={[
+              styles.appAvatarText,
+              {
+                color: isFireAlertActive
+                  ? colors.danger
+                  : isSuccessCard
+                  ? colors.success
+                  : accent.fg,
+              },
+            ]}>
+            {isFireAlertActive ? '🔥' : isSuccessCard ? '✓' : initial}
+          </Text>
         </View>
 
         <View style={{flex: 1, marginRight: 8}}>
           <View style={styles.headerTitleRow}>
-            <Text style={styles.appName} numberOfLines={1}>
+            <Text
+              style={[
+                styles.appName,
+                isFireAlertActive && {color: '#7F1D1D'},
+                isSuccessCard && !isFireAlertActive && {color: '#064E3B'},
+              ]}
+              numberOfLines={1}>
               {campaign.appName}
             </Text>
             <View
               style={[
                 styles.statusPill,
                 {
-                  backgroundColor: isRunning
-                    ? colors.successBg
+                  backgroundColor: isFireAlertActive
+                    ? colors.danger
                     : isEnded
-                    ? colors.surfaceAlt
+                    ? colors.success
+                    : allDoneToday
+                    ? colors.success
+                    : isRunning
+                    ? colors.primarySoft
                     : colors.warningBg,
                 },
               ]}>
@@ -476,25 +557,46 @@ const CampaignAccordionItem: React.FC<{
                 style={[
                   styles.statusPillText,
                   {
-                    color: isRunning
-                      ? colors.success
-                      : isEnded
-                      ? colors.textMuted
-                      : colors.warning,
+                    color:
+                      isFireAlertActive || isEnded || allDoneToday
+                        ? '#FFFFFF'
+                        : isRunning
+                        ? colors.primary
+                        : colors.warning,
                   },
                 ]}>
-                {isRunning ? 'In Use' : isEnded ? 'Ended' : 'Soon'}
+                {isFireAlertActive
+                  ? '🔥 ALERT'
+                  : isEnded
+                  ? '✓ Goal Reached'
+                  : allDoneToday
+                  ? '✓ Done Today'
+                  : isRunning
+                  ? 'In Use'
+                  : 'Soon'}
               </Text>
             </View>
           </View>
 
           <View style={styles.headerMetaRow}>
-            <Text style={styles.headerMetaText}>
+            <Text
+              style={[
+                styles.headerMetaText,
+                isFireAlertActive && {color: '#991B1B', fontWeight: '600'},
+                isSuccessCard && !isFireAlertActive && {color: '#065F46', fontWeight: '600'},
+              ]}>
               Today {usedTodayCount}/{activeTesters.length}
             </Text>
             <Text style={styles.headerDot}>•</Text>
-            <Text style={styles.headerMetaText}>
-              {isEnded ? 'Completed' : `${daysLeft}d left`}
+            <Text
+              style={[
+                styles.headerMetaText,
+                isFireAlertActive && {color: '#991B1B', fontWeight: '600'},
+                isSuccessCard && !isFireAlertActive && {color: '#065F46', fontWeight: '600'},
+              ]}>
+              {isEnded
+                ? `${campaign.durationDays}d Complete`
+                : `Day ${dayIndex}/${campaign.durationDays}`}
             </Text>
             {revokedCount > 0 && (
               <>
@@ -505,23 +607,48 @@ const CampaignAccordionItem: React.FC<{
               </>
             )}
           </View>
-
-          <View style={styles.headerMiniTrack}>
-            <View
-              style={[
-                styles.headerMiniFill,
-                {width: `${campaignPct}%`, backgroundColor: accent.fg},
-              ]}
-            />
-          </View>
         </View>
 
-        <View style={[styles.chevronCircle, expanded && {backgroundColor: colors.primarySoft}]}>
-          <Text style={[styles.chevron, expanded && {color: colors.primary}]}>
+        <View
+          style={[
+            styles.chevronCircle,
+            (isSuccessCard || isFireAlertActive) && {backgroundColor: '#FFFFFF'},
+            expanded && {backgroundColor: colors.primarySoft},
+          ]}>
+          <Text
+            style={[
+              styles.chevron,
+              isFireAlertActive && {color: colors.danger},
+              isSuccessCard && !isFireAlertActive && {color: colors.success},
+              expanded && {color: colors.primary},
+            ]}>
             {expanded ? '▲' : '▼'}
           </Text>
         </View>
       </TouchableOpacity>
+
+      {isFireAlertActive && (
+        <View style={styles.fireBar}>
+          <Text style={styles.fireBarText}>
+            🔥 {pendingTodayCount} tester{pendingTodayCount > 1 ? 's' : ''} did not test today
+          </Text>
+          <View style={styles.fireBtnRow}>
+            <TouchableOpacity
+              style={styles.fireCallBtn}
+              onPress={() => {
+                if (!expanded) onToggle();
+                openFilteredTesters('ALL');
+              }}>
+              <Text style={styles.fireCallBtnText}>Check Testers</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.fireOffBtn}
+              onPress={() => setAlertDismissedDate(today)}>
+              <Text style={styles.fireOffBtnText}>Turn Off</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
 
       {expanded && (
         <View style={styles.accordionBody}>
@@ -1089,14 +1216,69 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...shadows.card,
   },
+  accordionCardSuccess: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#10B981',
+    borderWidth: 1.5,
+  },
+  accordionCardFire: {
+    backgroundColor: '#FEF2F2',
+    borderColor: '#EF4444',
+    borderWidth: 1.5,
+  },
+  accordionCardWarn: {
+    borderColor: '#FCD34D',
+  },
   accordionCardOpen: {borderColor: colors.primary},
   accordionHeader: {
+    position: 'relative',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 14,
     gap: 12,
+    overflow: 'hidden',
   },
+  cardBatteryFill: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
+  },
+  fireBar: {
+    backgroundColor: '#FEE2E2',
+    borderTopWidth: 1,
+    borderTopColor: '#FECACA',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+    flexWrap: 'wrap',
+  },
+  fireBarText: {
+    color: '#991B1B',
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  fireBtnRow: {flexDirection: 'row', gap: 6},
+  fireCallBtn: {
+    backgroundColor: colors.danger,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 7,
+  },
+  fireCallBtnText: {color: '#FFFFFF', fontSize: 11.5, fontWeight: '700'},
+  fireOffBtn: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#FCA5A5',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 7,
+  },
+  fireOffBtnText: {color: '#991B1B', fontSize: 11.5, fontWeight: '700'},
   appAvatar: {
     width: 42,
     height: 42,
@@ -1130,6 +1312,7 @@ const styles = StyleSheet.create({
   },
   chevron: {color: colors.textMuted, fontSize: 10, fontWeight: '800'},
   accordionBody: {
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     padding: 14,

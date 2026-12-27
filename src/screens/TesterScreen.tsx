@@ -1,5 +1,7 @@
-import React, {useEffect, useState} from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  Animated,
+  Easing,
   LayoutAnimation,
   Linking,
   ScrollView,
@@ -9,11 +11,11 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {useApp} from '../context/AppContext';
-import {useDialog} from '../components/AppDialog';
-import {TestSyncNative} from '../native/TestSyncNative';
-import {Campaign, RuleStatusSnapshot} from '../types/models';
-import {colors, getAppAccent, shadows} from '../theme/colors';
+import { useApp } from '../context/AppContext';
+import { useDialog } from '../components/AppDialog';
+import { TestSyncNative } from '../native/TestSyncNative';
+import { Campaign, RuleStatusSnapshot } from '../types/models';
+import { colors, getAppAccent, shadows } from '../theme/colors';
 import {
   formatDuration,
   formatTimeHM,
@@ -41,11 +43,34 @@ export const TesterScreen: React.FC = () => {
     selectActiveCampaign,
     joinCampaign,
   } = useApp();
-  const {showDialog} = useDialog();
+  const { showDialog } = useDialog();
 
   const [inviteCode, setInviteCode] = useState('');
   const [joining, setJoining] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const floatAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (joinedCampaigns.length > 0) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: -7,
+          duration: 1400,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 1400,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [joinedCampaigns.length, floatAnim]);
 
   const handleJoin = async () => {
     const code = inviteCode.trim().toUpperCase();
@@ -64,7 +89,7 @@ export const TesterScreen: React.FC = () => {
         'Test Sync will track your daily minutes on the target app and show a reminder overlay (with a 1-time 5-min skip).\n\nCalls, SMS, emergency dialer, and Settings always stay unlocked. You can leave anytime.',
       tone: 'info',
       buttons: [
-        {text: 'Cancel', style: 'cancel'},
+        { text: 'Cancel', style: 'cancel' },
         {
           text: 'Agree & Join',
           onPress: async () => {
@@ -109,40 +134,89 @@ export const TesterScreen: React.FC = () => {
     doneCount === joinedCampaigns.length && joinedCampaigns.length > 0
       ? 'All Clear Today'
       : doneCount > 0
-      ? 'In Progress'
-      : 'Ready to Test';
+        ? 'In Progress'
+        : 'Ready to Test';
+
+  const allDoneToday =
+    joinedCampaigns.length > 0 && doneCount === joinedCampaigns.length;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {joinedCampaigns.length > 0 && (
-        <View style={styles.overviewCard}>
+        <View
+          style={[
+            styles.overviewCard,
+            allDoneToday && styles.overviewCardSuccess,
+          ]}>
           <View style={styles.overviewTop}>
-            <View>
-              <View style={styles.rankPill}>
-                <Text style={styles.rankPillText}>{rankBadge}</Text>
+            <View style={{ flex: 1, marginRight: 8 }}>
+              <View
+                style={[
+                  styles.rankPill,
+                  allDoneToday && { backgroundColor: colors.success },
+                ]}>
+                <Text
+                  style={[
+                    styles.rankPillText,
+                    allDoneToday && { color: '#FFFFFF' },
+                  ]}>
+                  {rankBadge}
+                </Text>
               </View>
-              <Text style={styles.overviewTitle}>Today's Testing</Text>
-              <Text style={styles.overviewSub}>
+              <Text
+                style={[
+                  styles.overviewTitle,
+                  allDoneToday && { color: '#064E3B' },
+                ]}>
+                Today's Testing
+              </Text>
+              <Text
+                style={[
+                  styles.overviewSub,
+                  allDoneToday && { color: '#065F46', fontWeight: '600' },
+                ]}>
                 {doneCount} of {joinedCampaigns.length} apps completed •{' '}
                 {formatDuration(totalUsedTodayMs)} tested today
               </Text>
             </View>
-            <View style={styles.overviewPctBadge}>
-              <Text style={styles.overviewPctText}>{overallPct}%</Text>
+            <View
+              style={[
+                styles.overviewPctBadge,
+                allDoneToday && { backgroundColor: '#FFFFFF' },
+              ]}>
+              <Text
+                style={[
+                  styles.overviewPctText,
+                  allDoneToday && { color: colors.success },
+                ]}>
+                {overallPct}%
+              </Text>
             </View>
           </View>
 
-          <View style={styles.overviewTrack}>
-            <View style={[styles.overviewFill, {width: `${overallPct}%`}]} />
+          <View
+            style={[
+              styles.overviewTrack,
+              allDoneToday && { backgroundColor: '#A7F3D0' },
+            ]}>
+            <View style={[styles.overviewFill, { width: `${overallPct}%` }]} />
           </View>
 
           <View style={styles.overviewStatsRow}>
-            <View style={styles.overviewStatTile}>
+            <View
+              style={[
+                styles.overviewStatTile,
+                allDoneToday && { backgroundColor: '#FFFFFF' },
+              ]}>
               <Text style={styles.overviewStatVal}>{joinedCampaigns.length}</Text>
               <Text style={styles.overviewStatLbl}>Joined</Text>
             </View>
-            <View style={[styles.overviewStatTile, {backgroundColor: colors.successBg}]}>
-              <Text style={[styles.overviewStatVal, {color: colors.success}]}>
+            <View
+              style={[
+                styles.overviewStatTile,
+                { backgroundColor: allDoneToday ? '#FFFFFF' : colors.successBg },
+              ]}>
+              <Text style={[styles.overviewStatVal, { color: colors.success }]}>
                 {doneCount}
               </Text>
               <Text style={styles.overviewStatLbl}>Done</Text>
@@ -150,12 +224,14 @@ export const TesterScreen: React.FC = () => {
             <View
               style={[
                 styles.overviewStatTile,
-                notDoneCount > 0 && {backgroundColor: colors.warningBg},
+                allDoneToday
+                  ? { backgroundColor: '#FFFFFF' }
+                  : notDoneCount > 0 && { backgroundColor: colors.warningBg },
               ]}>
               <Text
                 style={[
                   styles.overviewStatVal,
-                  {color: notDoneCount > 0 ? colors.warning : colors.textMuted},
+                  { color: notDoneCount > 0 ? colors.warning : colors.textMuted },
                 ]}>
                 {notDoneCount}
               </Text>
@@ -198,14 +274,37 @@ export const TesterScreen: React.FC = () => {
       )}
 
       {joinedCampaigns.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyIconBadge}>
-            <Text style={styles.emptyIconText}>✓</Text>
-          </View>
-          <Text style={styles.emptyTitle}>No active tests yet</Text>
+        <View style={styles.emptyWrap}>
+          <Animated.View
+            style={[
+              styles.emptyIllustrationWrap,
+              { transform: [{ translateY: floatAnim }] },
+            ]}>
+            <View style={styles.emptyOuterRing}>
+              <View style={styles.emptyInnerCircle}>
+                <Text style={styles.emptyCheck}>✓</Text>
+              </View>
+            </View>
+          </Animated.View>
+
+          <Text style={styles.emptyTitle}>Ready to Start Testing?</Text>
           <Text style={styles.emptyText}>
-            Enter the 6-character invite code from a developer above to start testing an app.
+            Enter the 6-character invite code from a developer above to join a closed test and track your daily progress.
           </Text>
+
+          <View style={styles.emptyStepsRow}>
+            <View style={styles.emptyStepPill}>
+              <Text style={styles.emptyStepText}>1. Enter Code</Text>
+            </View>
+            <Text style={styles.emptyStepArrow}>→</Text>
+            <View style={styles.emptyStepPill}>
+              <Text style={styles.emptyStepText}>2. Install App</Text>
+            </View>
+            <Text style={styles.emptyStepArrow}>→</Text>
+            <View style={styles.emptyStepPill}>
+              <Text style={styles.emptyStepText}>3. Test Daily</Text>
+            </View>
+          </View>
         </View>
       ) : (
         joinedCampaigns.map(campaign => {
@@ -223,7 +322,7 @@ export const TesterScreen: React.FC = () => {
                 const nextOpen = !isOpen;
                 setExpandedId(nextOpen ? campaign.id : null);
                 if (nextOpen) {
-                  selectActiveCampaign(campaign).catch(() => {});
+                  selectActiveCampaign(campaign).catch(() => { });
                 }
               }}
             />
@@ -239,7 +338,7 @@ const TesterCampaignAccordion: React.FC<{
   status: RuleStatusSnapshot;
   expanded: boolean;
   onToggle: () => void;
-}> = ({campaign, status, expanded, onToggle}) => {
+}> = ({ campaign, status, expanded, onToggle }) => {
   const {
     leaveCampaign,
     triggerSkipOnce,
@@ -248,7 +347,7 @@ const TesterCampaignAccordion: React.FC<{
     submitFeedback,
     refreshRuleStatus,
   } = useApp();
-  const {showDialog} = useDialog();
+  const { showDialog } = useDialog();
 
   const [installed, setInstalled] = useState<boolean>(
     status.targetInstalled ?? false,
@@ -264,7 +363,7 @@ const TesterCampaignAccordion: React.FC<{
   };
 
   useEffect(() => {
-    checkInstalled().catch(() => {});
+    checkInstalled().catch(() => { });
   }, [campaign.packageName, expanded]);
 
   useEffect(() => {
@@ -286,16 +385,16 @@ const TesterCampaignAccordion: React.FC<{
     today < campaign.startDate
       ? 0
       : today > campaign.endDate
-      ? campaign.durationDays
-      : todayIdx >= 0
-      ? todayIdx + 1
-      : 1;
+        ? campaign.durationDays
+        : todayIdx >= 0
+          ? todayIdx + 1
+          : 1;
   const daysLeft =
     today > campaign.endDate
       ? 0
       : today < campaign.startDate
-      ? campaign.durationDays
-      : Math.max(0, campaign.durationDays - dayNumber);
+        ? campaign.durationDays
+        : Math.max(0, campaign.durationDays - dayNumber);
 
   const isDoneToday = status.state === 'COMPLETED';
   const progressPct =
@@ -309,10 +408,10 @@ const TesterCampaignAccordion: React.FC<{
     !status.skipUsedToday;
 
   const headerStatus = isDoneToday
-    ? {label: '✓ DONE', bg: colors.successBg, fg: colors.success}
+    ? { label: '✓ DONE', bg: colors.success, fg: '#FFFFFF' }
     : status.state === 'STRICT_LOCK'
-    ? {label: 'LOCKED • NOT DONE', bg: colors.dangerBg, fg: colors.danger}
-    : {label: 'NOT DONE', bg: colors.warningBg, fg: colors.warning};
+      ? { label: 'LOCKED • NOT DONE', bg: colors.dangerBg, fg: colors.danger }
+      : { label: 'NOT DONE', bg: colors.warningBg, fg: colors.warning };
 
   const handleOpenPlayStore = async () => {
     const url =
@@ -346,7 +445,7 @@ const TesterCampaignAccordion: React.FC<{
       message: `Leaving "${campaign.appName}" stops reminders on your phone and alerts the developer.`,
       tone: 'warning',
       buttons: [
-        {text: 'Stay', style: 'cancel'},
+        { text: 'Stay', style: 'cancel' },
         {
           text: 'Leave',
           style: 'destructive',
@@ -388,64 +487,108 @@ const TesterCampaignAccordion: React.FC<{
   const accent = getAppAccent(campaign.appName);
   const initial = (campaign.appName || 'A').trim().charAt(0).toUpperCase();
 
+  const isCampaignComplete = today > campaign.endDate;
+  const campaignPct = Math.min(
+    100,
+    Math.round((dayNumber / Math.max(1, campaign.durationDays)) * 100),
+  );
+
   return (
     <View
       style={[
         styles.accordionCard,
-        !isDoneToday && styles.accordionCardPending,
+        isCampaignComplete
+          ? styles.accordionCardSuccess
+          : !isDoneToday && styles.accordionCardPending,
         expanded && styles.accordionCardOpen,
       ]}>
       <TouchableOpacity
         style={styles.accordionHeader}
         activeOpacity={0.78}
         onPress={onToggle}>
-        <View style={[styles.appAvatar, {backgroundColor: accent.bg}]}>
-          <Text style={[styles.appAvatarText, {color: accent.fg}]}>{initial}</Text>
+        {/* Full-card day-by-day battery fill */}
+        <View
+          pointerEvents="none"
+          style={[
+            styles.cardBatteryFill,
+            {
+              width: `${campaignPct}%`,
+              backgroundColor: isCampaignComplete
+                ? 'rgba(16, 185, 129, 0.16)'
+                : 'rgba(16, 185, 129, 0.12)',
+            },
+          ]}
+        />
+
+        <View
+          style={[
+            styles.appAvatar,
+            { backgroundColor: isCampaignComplete ? '#FFFFFF' : accent.bg },
+          ]}>
+          <Text
+            style={[
+              styles.appAvatarText,
+              { color: isCampaignComplete ? colors.success : accent.fg },
+            ]}>
+            {isCampaignComplete ? '✓' : initial}
+          </Text>
         </View>
 
-        <View style={{flex: 1, marginRight: 8}}>
+        <View style={{ flex: 1, marginRight: 8 }}>
           <View style={styles.headerTitleRow}>
-            <Text style={styles.appName} numberOfLines={1}>
+            <Text
+              style={[styles.appName, isCampaignComplete && { color: '#064E3B' }]}
+              numberOfLines={1}>
               {campaign.appName}
             </Text>
-            <View style={[styles.stateBadge, {backgroundColor: headerStatus.bg}]}>
-              <Text style={[styles.stateBadgeText, {color: headerStatus.fg}]}>
+            <View style={[styles.stateBadge, { backgroundColor: headerStatus.bg }]}>
+              <Text style={[styles.stateBadgeText, { color: headerStatus.fg }]}>
                 {headerStatus.label}
               </Text>
             </View>
           </View>
 
           <View style={styles.headerMetricsRow}>
-            <Text style={styles.headerMetaText}>
+            <Text
+              style={[
+                styles.headerMetaText,
+                isCampaignComplete && { color: '#065F46', fontWeight: '600' },
+              ]}>
               {formatDuration(status.usedMs)} / {formatDuration(status.targetMs)}
             </Text>
-            <Text style={styles.headerDot}>•</Text>
-            <Text style={styles.headerMetaText}>{daysLeft}d left</Text>
+            <Text style={[styles.headerDot, isCampaignComplete && { color: '#059669' }]}>
+              •
+            </Text>
+            <Text
+              style={[
+                styles.headerMetaText,
+                isCampaignComplete && { color: '#065F46', fontWeight: '600' },
+              ]}>
+              Day {dayNumber}/{campaign.durationDays}
+            </Text>
             {!installed && (
               <>
                 <Text style={styles.headerDot}>•</Text>
-                <Text style={[styles.headerMetaText, {color: colors.danger, fontWeight: '700'}]}>
+                <Text style={[styles.headerMetaText, { color: colors.danger, fontWeight: '700' }]}>
                   Not Installed
                 </Text>
               </>
             )}
           </View>
-
-          <View style={styles.headerMiniTrack}>
-            <View
-              style={[
-                styles.headerMiniFill,
-                {
-                  width: `${progressPct}%`,
-                  backgroundColor: isDoneToday ? colors.success : accent.fg,
-                },
-              ]}
-            />
-          </View>
         </View>
 
-        <View style={[styles.chevronCircle, expanded && {backgroundColor: colors.primarySoft}]}>
-          <Text style={[styles.chevron, expanded && {color: colors.primary}]}>
+        <View
+          style={[
+            styles.chevronCircle,
+            isCampaignComplete && { backgroundColor: '#FFFFFF' },
+            expanded && { backgroundColor: colors.primarySoft },
+          ]}>
+          <Text
+            style={[
+              styles.chevron,
+              isCampaignComplete && { color: colors.success },
+              expanded && { color: colors.primary },
+            ]}>
             {expanded ? '▲' : '▼'}
           </Text>
         </View>
@@ -465,11 +608,11 @@ const TesterCampaignAccordion: React.FC<{
                 borderColor: installed ? '#A7F3D0' : '#FDE68A',
               },
             ]}>
-            <View style={{flex: 1}}>
+            <View style={{ flex: 1 }}>
               <Text
                 style={[
                   styles.installTitle,
-                  {color: installed ? colors.success : colors.warning},
+                  { color: installed ? colors.success : colors.warning },
                 ]}>
                 {installed
                   ? '✓ Installed on this phone'
@@ -492,7 +635,7 @@ const TesterCampaignAccordion: React.FC<{
 
           {!installed ? (
             <TouchableOpacity
-              style={[styles.primaryBtn, {backgroundColor: colors.warning}]}
+              style={[styles.primaryBtn, { backgroundColor: colors.warning }]}
               onPress={handleOpenPlayStore}>
               <Text style={styles.primaryBtnText}>
                 Install {campaign.appName} on Play Store
@@ -591,13 +734,13 @@ const TesterCampaignAccordion: React.FC<{
                         borderColor: colors.primary,
                         borderWidth: 2,
                       },
-                      isPast && {backgroundColor: colors.surfaceAlt},
+                      isPast && { backgroundColor: colors.surfaceAlt },
                     ]}>
                     <Text
                       style={[
                         styles.dayDotText,
-                        isDoneDot && {color: '#FFFFFF'},
-                        isToday && !isDoneDot && {color: colors.primary},
+                        isDoneDot && { color: '#FFFFFF' },
+                        isToday && !isDoneDot && { color: colors.primary },
                       ]}>
                       {i + 1}
                     </Text>
@@ -671,8 +814,8 @@ const TesterCampaignAccordion: React.FC<{
 };
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: colors.bg},
-  content: {padding: 16, paddingBottom: 36},
+  container: { flex: 1, backgroundColor: colors.bg },
+  content: { padding: 16, paddingBottom: 36 },
   overviewCard: {
     backgroundColor: colors.surface,
     borderRadius: 16,
@@ -682,12 +825,17 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     ...shadows.card,
   },
+  overviewCardSuccess: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#10B981',
+    borderWidth: 1.5,
+  },
   overviewTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  overviewTitle: {color: colors.text, fontSize: 16, fontWeight: '800'},
+  overviewTitle: { color: colors.text, fontSize: 16, fontWeight: '800' },
   rankPill: {
     alignSelf: 'flex-start',
     backgroundColor: colors.primarySoft,
@@ -696,15 +844,15 @@ const styles = StyleSheet.create({
     borderRadius: 6,
     marginBottom: 4,
   },
-  rankPillText: {color: colors.primary, fontSize: 10, fontWeight: '800'},
-  overviewSub: {color: colors.textMuted, fontSize: 12, marginTop: 2},
+  rankPillText: { color: colors.primary, fontSize: 10, fontWeight: '800' },
+  overviewSub: { color: colors.textMuted, fontSize: 12, marginTop: 2 },
   overviewPctBadge: {
     backgroundColor: colors.primarySoft,
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 10,
   },
-  overviewPctText: {color: colors.primary, fontSize: 13, fontWeight: '800'},
+  overviewPctText: { color: colors.primary, fontSize: 13, fontWeight: '800' },
   overviewTrack: {
     height: 6,
     backgroundColor: colors.surfaceAlt,
@@ -713,8 +861,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 12,
   },
-  overviewFill: {height: '100%', backgroundColor: colors.success, borderRadius: 4},
-  overviewStatsRow: {flexDirection: 'row', gap: 8},
+  overviewFill: { height: '100%', backgroundColor: colors.success, borderRadius: 4 },
+  overviewStatsRow: { flexDirection: 'row', gap: 8 },
   overviewStatTile: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -722,8 +870,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: 'center',
   },
-  overviewStatVal: {color: colors.text, fontSize: 18, fontWeight: '800'},
-  overviewStatLbl: {color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600'},
+  overviewStatVal: { color: colors.text, fontSize: 18, fontWeight: '800' },
+  overviewStatLbl: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600' },
   joinCard: {
     backgroundColor: colors.surface,
     borderRadius: 16,
@@ -733,7 +881,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     ...shadows.card,
   },
-  joinTitle: {color: colors.text, fontSize: 14, fontWeight: '700', marginBottom: 8},
+  joinTitle: { color: colors.text, fontSize: 14, fontWeight: '700', marginBottom: 8 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: 16,
@@ -743,8 +891,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     ...shadows.card,
   },
-  cardTitle: {color: colors.text, fontSize: 15.5, fontWeight: '700', marginBottom: 10},
-  joinRow: {flexDirection: 'row', gap: 8},
+  cardTitle: { color: colors.text, fontSize: 15.5, fontWeight: '700', marginBottom: 10 },
+  joinRow: { flexDirection: 'row', gap: 8 },
   input: {
     backgroundColor: colors.bg,
     color: colors.text,
@@ -755,14 +903,14 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14,
   },
-  joinInput: {flex: 1, letterSpacing: 1, fontWeight: '700'},
+  joinInput: { flex: 1, letterSpacing: 1, fontWeight: '700' },
   joinBtn: {
     backgroundColor: colors.primary,
     borderRadius: 10,
     paddingHorizontal: 18,
     justifyContent: 'center',
   },
-  joinBtnText: {color: '#FFFFFF', fontWeight: '700', fontSize: 14},
+  joinBtnText: { color: '#FFFFFF', fontWeight: '700', fontSize: 14 },
   overviewCard: {
     backgroundColor: colors.surface,
     borderRadius: 14,
@@ -779,7 +927,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
     marginBottom: 8,
   },
-  overviewGrid: {flexDirection: 'row', gap: 8},
+  overviewGrid: { flexDirection: 'row', gap: 8 },
   overviewStat: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -789,35 +937,64 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  overviewVal: {fontSize: 19, fontWeight: '800'},
-  overviewLbl: {color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600'},
-  emptyCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 18,
-    paddingVertical: 28,
-    paddingHorizontal: 22,
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
+  overviewVal: { fontSize: 19, fontWeight: '800' },
+  overviewLbl: { color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600' },
+  emptyWrap: {
     alignItems: 'center',
-    ...shadows.card,
+    paddingVertical: 32,
+    paddingHorizontal: 16,
   },
-  emptyIconBadge: {
-    width: 48,
-    height: 48,
-    borderRadius: 15,
-    backgroundColor: colors.primarySoft,
+  emptyIllustrationWrap: { marginBottom: 20 },
+  emptyOuterRing: {
+    width: 102,
+    height: 102,
+    borderRadius: 51,
+    backgroundColor: colors.successBg,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
   },
-  emptyIconText: {color: colors.primary, fontSize: 22, fontWeight: '800'},
-  emptyTitle: {color: colors.text, fontSize: 16.5, fontWeight: '800', marginBottom: 6},
-  emptyText: {
-    color: colors.textMuted,
-    fontSize: 13,
-    lineHeight: 19,
+  emptyInnerCircle: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.success,
+    ...shadows.card,
+  },
+  emptyCheck: { color: colors.success, fontSize: 30, fontWeight: '800' },
+  emptyTitle: {
+    color: colors.text,
+    fontSize: 20,
+    fontWeight: '800',
+    marginBottom: 8,
     textAlign: 'center',
   },
+  emptyText: {
+    color: colors.textMuted,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 300,
+  },
+  emptyStepsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 18,
+  },
+  emptyStepPill: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  emptyStepText: { color: colors.textMuted, fontSize: 11, fontWeight: '700' },
+  emptyStepArrow: { color: colors.textSubtle, fontSize: 12, fontWeight: '700' },
   alertBanner: {
     backgroundColor: colors.warningBg,
     borderRadius: 12,
@@ -826,7 +1003,7 @@ const styles = StyleSheet.create({
     borderColor: '#FDE68A',
     marginBottom: 12,
   },
-  alertText: {color: '#92400E', fontSize: 12.5, fontWeight: '600'},
+  alertText: { color: '#92400E', fontSize: 12.5, fontWeight: '600' },
   accordionCard: {
     backgroundColor: colors.surface,
     borderRadius: 16,
@@ -836,6 +1013,11 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...shadows.card,
   },
+  accordionCardSuccess: {
+    backgroundColor: '#ECFDF5',
+    borderColor: '#10B981',
+    borderWidth: 1.5,
+  },
   accordionCardPending: {
     borderColor: '#FDE68A',
   },
@@ -843,11 +1025,19 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
   },
   accordionHeader: {
+    position: 'relative',
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 14,
     gap: 12,
+    overflow: 'hidden',
+  },
+  cardBatteryFill: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    bottom: 0,
   },
   appAvatar: {
     width: 42,
@@ -856,23 +1046,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  appAvatarText: {fontSize: 17, fontWeight: '800'},
+  appAvatarText: { fontSize: 17, fontWeight: '800' },
   headerTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  appName: {color: colors.text, fontSize: 16, fontWeight: '800', flexShrink: 1},
-  stateBadge: {paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6},
-  stateBadgeText: {fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4},
+  appName: { color: colors.text, fontSize: 16, fontWeight: '800', flexShrink: 1 },
+  stateBadge: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  stateBadgeText: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4 },
   headerMetricsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
     marginTop: 4,
   },
-  headerMetaText: {color: colors.textMuted, fontSize: 12, fontWeight: '500'},
-  headerDot: {color: colors.textSubtle, fontSize: 12},
+  headerMetaText: { color: colors.textMuted, fontSize: 12, fontWeight: '500' },
+  headerDot: { color: colors.textSubtle, fontSize: 12 },
   headerMiniTrack: {
     height: 3.5,
     backgroundColor: colors.surfaceAlt,
@@ -880,7 +1070,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginTop: 7,
   },
-  headerMiniFill: {height: '100%', borderRadius: 2},
+  headerMiniFill: { height: '100%', borderRadius: 2 },
   chevronCircle: {
     width: 28,
     height: 28,
@@ -889,14 +1079,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chevron: {color: colors.textMuted, fontSize: 10, fontWeight: '800'},
+  chevron: { color: colors.textMuted, fontSize: 10, fontWeight: '800' },
   accordionBody: {
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.border,
     padding: 14,
     paddingTop: 12,
   },
-  eyebrow: {color: colors.primary, fontSize: 11, fontWeight: '700'},
+  eyebrow: { color: colors.primary, fontSize: 11, fontWeight: '700' },
   installBox: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -907,8 +1098,8 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     gap: 8,
   },
-  installTitle: {fontSize: 13, fontWeight: '700'},
-  installSub: {color: colors.textMuted, fontSize: 12, marginTop: 2, lineHeight: 17},
+  installTitle: { fontSize: 13, fontWeight: '700' },
+  installSub: { color: colors.textMuted, fontSize: 12, marginTop: 2, lineHeight: 17 },
   refreshMiniBtn: {
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -919,16 +1110,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  refreshMiniText: {color: colors.text, fontSize: 16, fontWeight: '700'},
+  refreshMiniText: { color: colors.text, fontSize: 16, fontWeight: '700' },
   primaryBtn: {
     backgroundColor: colors.primary,
     borderRadius: 10,
     paddingVertical: 13,
     alignItems: 'center',
   },
-  primaryBtnText: {color: '#FFFFFF', fontSize: 15, fontWeight: '700'},
-  divider: {height: 1, backgroundColor: colors.border, marginVertical: 14},
-  ruleSummary: {color: colors.textMuted, fontSize: 13},
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  divider: { height: 1, backgroundColor: colors.border, marginVertical: 14 },
+  ruleSummary: { color: colors.textMuted, fontSize: 13 },
   missionBox: {
     backgroundColor: colors.bg,
     borderRadius: 10,
@@ -937,8 +1128,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  missionLabel: {color: colors.textSubtle, fontSize: 11, fontWeight: '700', marginBottom: 2},
-  missionText: {color: colors.text, fontSize: 13},
+  missionLabel: { color: colors.textSubtle, fontSize: 11, fontWeight: '700', marginBottom: 2 },
+  missionText: { color: colors.text, fontSize: 13 },
   progressTrack: {
     height: 9,
     backgroundColor: colors.surfaceAlt,
@@ -946,14 +1137,14 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginTop: 12,
   },
-  progressFill: {height: '100%', borderRadius: 8},
+  progressFill: { height: '100%', borderRadius: 8 },
   progressMeta: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginTop: 6,
     marginBottom: 12,
   },
-  progressText: {color: colors.textMuted, fontSize: 12.5, fontWeight: '600'},
+  progressText: { color: colors.textMuted, fontSize: 12.5, fontWeight: '600' },
   snoozeBox: {
     backgroundColor: colors.warningBg,
     padding: 10,
@@ -961,8 +1152,8 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     alignItems: 'center',
   },
-  snoozeText: {color: '#92400E', fontWeight: '700', fontSize: 13},
-  rowButtons: {flexDirection: 'row', gap: 8},
+  snoozeText: { color: '#92400E', fontWeight: '700', fontSize: 13 },
+  rowButtons: { flexDirection: 'row', gap: 8 },
   skipBtn: {
     flex: 1,
     backgroundColor: colors.warningBg,
@@ -972,7 +1163,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: 'center',
   },
-  skipBtnText: {color: '#92400E', fontSize: 13, fontWeight: '700'},
+  skipBtnText: { color: '#92400E', fontSize: 13, fontWeight: '700' },
   ghostBtn: {
     flex: 1,
     backgroundColor: colors.surfaceAlt,
@@ -980,7 +1171,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: 'center',
   },
-  ghostBtnText: {color: colors.text, fontSize: 13, fontWeight: '600'},
+  ghostBtnText: { color: colors.text, fontSize: 13, fontWeight: '600' },
   testTriggerBtn: {
     marginTop: 10,
     borderWidth: 1,
@@ -990,10 +1181,10 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     alignItems: 'center',
   },
-  testTriggerText: {color: colors.textMuted, fontSize: 12.5, fontWeight: '600'},
-  dayStripWrap: {marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border},
-  dayStripLabel: {color: colors.textSubtle, fontSize: 11.5, fontWeight: '600', marginBottom: 8},
-  dayStrip: {flexDirection: 'row', flexWrap: 'wrap', gap: 5},
+  testTriggerText: { color: colors.textMuted, fontSize: 12.5, fontWeight: '600' },
+  dayStripWrap: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.border },
+  dayStripLabel: { color: colors.textSubtle, fontSize: 11.5, fontWeight: '600', marginBottom: 8 },
+  dayStrip: { flexDirection: 'row', flexWrap: 'wrap', gap: 5 },
   dayDot: {
     width: 24,
     height: 24,
@@ -1004,14 +1195,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dayDotText: {fontSize: 10.5, fontWeight: '700', color: colors.textMuted},
+  dayDotText: { fontSize: 10.5, fontWeight: '700', color: colors.textMuted },
   subSection: {
     marginTop: 16,
     paddingTop: 14,
     borderTopWidth: 1,
     borderTopColor: colors.border,
   },
-  catRow: {flexDirection: 'row', gap: 8, marginBottom: 10},
+  catRow: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   catBtn: {
     flex: 1,
     paddingVertical: 8,
@@ -1021,10 +1212,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.bg,
   },
-  catBtnActive: {backgroundColor: colors.primary, borderColor: colors.primary},
-  catBtnText: {color: colors.textMuted, fontSize: 13, fontWeight: '600'},
-  catBtnTextActive: {color: '#FFFFFF'},
-  quickChipsRow: {marginBottom: 10},
+  catBtnActive: { backgroundColor: colors.primary, borderColor: colors.primary },
+  catBtnText: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
+  catBtnTextActive: { color: '#FFFFFF' },
+  quickChipsRow: { marginBottom: 10 },
   quickChip: {
     backgroundColor: colors.bg,
     borderWidth: 1,
@@ -1034,15 +1225,15 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     marginRight: 6,
   },
-  quickChipText: {color: colors.textMuted, fontSize: 11.5, fontWeight: '600'},
-  textArea: {minHeight: 70, textAlignVertical: 'top', marginBottom: 10},
+  quickChipText: { color: colors.textMuted, fontSize: 11.5, fontWeight: '600' },
+  textArea: { minHeight: 70, textAlignVertical: 'top', marginBottom: 10 },
   secondaryBtn: {
     backgroundColor: colors.surfaceAlt,
     borderRadius: 10,
     paddingVertical: 11,
     alignItems: 'center',
   },
-  secondaryBtnText: {color: colors.text, fontWeight: '700', fontSize: 14},
+  secondaryBtnText: { color: colors.text, fontWeight: '700', fontSize: 14 },
   leaveBtn: {
     marginTop: 14,
     paddingVertical: 12,
@@ -1052,5 +1243,5 @@ const styles = StyleSheet.create({
     borderColor: '#FECACA',
     backgroundColor: colors.dangerBg,
   },
-  leaveText: {color: colors.danger, fontSize: 13, fontWeight: '700'},
+  leaveText: { color: colors.danger, fontSize: 13, fontWeight: '700' },
 });

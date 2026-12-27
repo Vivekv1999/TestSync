@@ -24,21 +24,35 @@ export const AuthScreen: React.FC = () => {
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [accountType, setAccountType] = useState<AccountType>('tester');
+  const [accountType, setAccountType] = useState<AccountType | null>(null);
   const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const nameError =
+    submitted && isRegister && !displayName.trim() ? 'Name is required.' : '';
+  const roleError =
+    submitted && isRegister && !accountType
+      ? 'Please select Tester or Developer.'
+      : '';
+  const emailError =
+    submitted && !email.trim() ? 'Email is required.' : '';
+  const passwordError =
+    submitted && password.length < 6
+      ? 'Password must be at least 6 characters.'
+      : '';
 
   const handleSubmit = async () => {
-    if (!email.trim() || password.length < 6) {
-      showDialog({
-        title: 'Check Your Details',
-        message: 'Enter a valid email and a password with at least 6 characters.',
-        tone: 'warning',
-      });
+    setSubmitted(true);
+    if (
+      (isRegister && (!displayName.trim() || !accountType)) ||
+      !email.trim() ||
+      password.length < 6
+    ) {
       return;
     }
     setBusy(true);
     try {
-      if (isRegister) {
+      if (isRegister && accountType) {
         await signUp(email, password, displayName, accountType);
       } else {
         await signIn(email, password);
@@ -92,14 +106,20 @@ export const AuthScreen: React.FC = () => {
           <View style={styles.authTabRow}>
             <TouchableOpacity
               style={[styles.authTab, !isRegister && styles.authTabActive]}
-              onPress={() => setIsRegister(false)}>
+              onPress={() => {
+                setIsRegister(false);
+                setSubmitted(false);
+              }}>
               <Text style={[styles.authTabText, !isRegister && styles.authTabTextActive]}>
                 Sign In
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.authTab, isRegister && styles.authTabActive]}
-              onPress={() => setIsRegister(true)}>
+              onPress={() => {
+                setIsRegister(true);
+                setSubmitted(false);
+              }}>
               <Text style={[styles.authTabText, isRegister && styles.authTabTextActive]}>
                 Create Account
               </Text>
@@ -109,24 +129,26 @@ export const AuthScreen: React.FC = () => {
           {isRegister && (
             <>
               <View style={styles.field}>
-                <Text style={styles.label}>Name</Text>
+                <Text style={styles.label}>Name *</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, !!nameError && styles.inputError]}
                   placeholder="Your name"
                   placeholderTextColor={colors.textSubtle}
                   value={displayName}
                   onChangeText={setDisplayName}
                   autoCapitalize="words"
                 />
+                {!!nameError && <Text style={styles.errorText}>{nameError}</Text>}
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.label}>I am registering as</Text>
+                <Text style={styles.label}>I am registering as *</Text>
                 <View style={styles.roleRow}>
                   <TouchableOpacity
                     style={[
                       styles.roleOption,
                       accountType === 'tester' && styles.roleOptionActive,
+                      !!roleError && styles.inputError,
                     ]}
                     onPress={() => setAccountType('tester')}>
                     <Text
@@ -143,6 +165,7 @@ export const AuthScreen: React.FC = () => {
                     style={[
                       styles.roleOption,
                       accountType === 'developer' && styles.roleOptionActive,
+                      !!roleError && styles.inputError,
                     ]}
                     onPress={() => setAccountType('developer')}>
                     <Text
@@ -155,14 +178,15 @@ export const AuthScreen: React.FC = () => {
                     <Text style={styles.roleOptionSub}>Publish & also test</Text>
                   </TouchableOpacity>
                 </View>
+                {!!roleError && <Text style={styles.errorText}>{roleError}</Text>}
               </View>
             </>
           )}
 
           <View style={styles.field}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>Email *</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, !!emailError && styles.inputError]}
               placeholder="you@example.com"
               placeholderTextColor={colors.textSubtle}
               value={email}
@@ -170,18 +194,22 @@ export const AuthScreen: React.FC = () => {
               keyboardType="email-address"
               autoCapitalize="none"
             />
+            {!!emailError && <Text style={styles.errorText}>{emailError}</Text>}
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Password</Text>
+            <Text style={styles.label}>Password *</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, !!passwordError && styles.inputError]}
               placeholder="Minimum 6 characters"
               placeholderTextColor={colors.textSubtle}
               value={password}
               onChangeText={setPassword}
               secureTextEntry
             />
+            {!!passwordError && (
+              <Text style={styles.errorText}>{passwordError}</Text>
+            )}
           </View>
 
           <TouchableOpacity
@@ -273,6 +301,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     paddingVertical: 11,
     fontSize: 15,
+  },
+  inputError: {
+    borderColor: colors.danger,
+    backgroundColor: colors.dangerBg,
+  },
+  errorText: {
+    color: colors.danger,
+    fontSize: 11.5,
+    fontWeight: '600',
+    marginTop: 5,
   },
   primaryBtn: {
     backgroundColor: colors.primary,

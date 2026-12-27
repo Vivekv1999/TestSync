@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {colors, shadows} from '../theme/colors';
+import {LaunchIllustration} from '../components/LaunchIllustration';
 
 interface OnboardingScreenProps {
   onDone: () => void;
@@ -56,11 +57,17 @@ export const OnboardingScreen: React.FC<OnboardingScreenProps> = ({onDone}) => {
       </View>
 
       <View style={styles.center}>
-        <View style={[styles.iconCircle, {backgroundColor: slide.accentBg}]}>
-          <Text style={[styles.iconSymbol, {color: slide.accentFg}]}>
-            {slide.symbol}
-          </Text>
-        </View>
+        {index === 0 ? (
+          <View style={{marginBottom: 18}}>
+            <LaunchIllustration />
+          </View>
+        ) : (
+          <View style={[styles.iconCircle, {backgroundColor: slide.accentBg}]}>
+            <Text style={[styles.iconSymbol, {color: slide.accentFg}]}>
+              {slide.symbol}
+            </Text>
+          </View>
+        )}
 
         <View style={[styles.badgePill, {backgroundColor: slide.accentBg}]}>
           <Text style={[styles.badgeText, {color: slide.accentFg}]}>

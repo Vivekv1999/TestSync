@@ -20,6 +20,7 @@ if (
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {AppProvider, useApp} from './context/AppContext';
 import {DialogProvider} from './components/AppDialog';
+import {LaunchIllustration} from './components/LaunchIllustration';
 import {AuthScreen} from './screens/AuthScreen';
 import {OnboardingScreen} from './screens/OnboardingScreen';
 import {RoleSelectScreen} from './screens/RoleSelectScreen';
@@ -62,10 +63,9 @@ const MainShell: React.FC = () => {
     return (
       <View style={styles.splash}>
         <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
-        <View style={styles.splashBadge}>
-          <Text style={styles.splashBadgeText}>TS</Text>
-        </View>
+        <LaunchIllustration dark />
         <Text style={styles.splashTitle}>Test Sync</Text>
+        <Text style={styles.splashSub}>1 Dev • 12 Testers • Play Store Ready</Text>
         <ActivityIndicator
           size="small"
           color="rgba(255,255,255,0.85)"
@@ -304,7 +304,19 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   splashBadgeText: {color: '#FFFFFF', fontSize: 28, fontWeight: '800'},
-  splashTitle: {color: '#FFFFFF', fontSize: 24, fontWeight: '800', letterSpacing: -0.3},
+  splashTitle: {
+    color: '#FFFFFF',
+    fontSize: 24,
+    fontWeight: '800',
+    letterSpacing: -0.3,
+    marginTop: 10,
+  },
+  splashSub: {
+    color: 'rgba(255,255,255,0.82)',
+    fontSize: 12.5,
+    fontWeight: '600',
+    marginTop: 4,
+  },
   bellBtn: {
     width: 34,
     height: 34,

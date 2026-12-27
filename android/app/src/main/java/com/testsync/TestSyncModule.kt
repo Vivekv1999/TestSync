@@ -3,6 +3,8 @@ package com.testsync
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -339,6 +341,17 @@ class TestSyncModule(
             promise.resolve(map)
         } catch (e: Exception) {
             promise.reject("VERSION_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun copyToClipboard(text: String, promise: Promise) {
+        try {
+            val cm = reactContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.setPrimaryClip(ClipData.newPlainText("Invite Code", text))
+            promise.resolve(true)
+        } catch (e: Exception) {
+            promise.reject("CLIPBOARD_ERROR", e.message, e)
         }
     }
 

@@ -11,6 +11,7 @@ import {
 import {useApp} from '../context/AppContext';
 import {useDialog} from '../components/AppDialog';
 import {TestSyncNative} from '../native/TestSyncNative';
+import {PrivacyPolicyScreen} from './PrivacyPolicyScreen';
 import {colors} from '../theme/colors';
 import {formatDuration, formatTimeHM} from '../utils/format';
 
@@ -41,8 +42,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
     saveDevAlertSettings,
     testDevAlertNow,
     signOut,
+    deleteAccount,
   } = useApp();
   const {showDialog} = useDialog();
+  const [showPrivacy, setShowPrivacy] = useState(false);
 
   const to12 = (h24: number) => ({
     h12: h24 % 12 === 0 ? 12 : h24 % 12,
@@ -70,6 +73,39 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       .then(setAppVersion)
       .catch(() => {});
   }, []);
+
+  if (showPrivacy) {
+    return <PrivacyPolicyScreen onBack={() => setShowPrivacy(false)} />;
+  }
+
+  const handleDeleteAccount = () => {
+    showDialog({
+      title: 'Delete Account?',
+      message:
+        'This permanently deletes your profile and campaign memberships. This action cannot be undone.',
+      tone: 'warning',
+      buttons: [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Delete Account',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteAccount();
+            } catch (e: any) {
+              showDialog({
+                title: 'Re-authentication Needed',
+                message:
+                  e?.message ??
+                  'For security, please sign out and sign back in before deleting your account.',
+                tone: 'error',
+              });
+            }
+          },
+        },
+      ],
+    });
+  };
 
   useEffect(() => {
     const next12 = to12(devAlertSettings.hour);
@@ -377,8 +413,21 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
         </Text>
       </View>
 
+      <View style={styles.card}>
+        <TouchableOpacity
+          style={styles.privacyRow}
+          onPress={() => setShowPrivacy(true)}>
+          <Text style={styles.privacyText}>Privacy Policy & Data Safety</Text>
+          <Text style={styles.openLink}>View →</Text>
+        </TouchableOpacity>
+      </View>
+
       <TouchableOpacity style={styles.signOutBtn} onPress={signOut}>
         <Text style={styles.signOutText}>Sign Out</Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity style={styles.deleteAccBtn} onPress={handleDeleteAccount}>
+        <Text style={styles.deleteAccText}>Delete Account</Text>
       </TouchableOpacity>
 
       {appVersion && (
@@ -524,6 +573,18 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   signOutText: {color: colors.danger, fontSize: 14, fontWeight: '700'},
+  privacyRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  privacyText: {color: colors.text, fontSize: 14, fontWeight: '700'},
+  deleteAccBtn: {
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  deleteAccText: {color: colors.textSubtle, fontSize: 12.5, fontWeight: '600'},
   versionText: {
     color: colors.textSubtle,
     fontSize: 12,

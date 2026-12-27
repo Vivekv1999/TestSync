@@ -56,6 +56,7 @@ interface AppContextValue {
     accountType: AccountType,
   ) => Promise<void>;
   signOut: () => Promise<void>;
+  deleteAccount: () => Promise<void>;
   refreshPermissions: () => Promise<PermissionStatuses>;
   refreshRuleStatus: () => Promise<void>;
   refreshTargetInstalled: () => Promise<boolean>;
@@ -404,6 +405,15 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
     await FirebaseService.signOut();
   }, [setRole]);
 
+  const deleteAccount = useCallback(async () => {
+    if (!user) return;
+    await TestSyncNative.clearRule();
+    await FirebaseService.deleteAccount(user.uid);
+    setAccountType(null);
+    await AsyncStorage.removeItem(ACCOUNT_TYPE_KEY);
+    await setRole(null);
+  }, [user, setRole]);
+
   const selectActiveCampaign = useCallback(async (campaign: Campaign | null) => {
     setActiveCampaignId(campaign ? campaign.id : null);
     if (campaign) {
@@ -582,6 +592,7 @@ export const AppProvider: React.FC<{children: React.ReactNode}> = ({children}) =
         signIn,
         signUp,
         signOut,
+        deleteAccount,
         refreshPermissions,
         refreshRuleStatus,
         refreshTargetInstalled,

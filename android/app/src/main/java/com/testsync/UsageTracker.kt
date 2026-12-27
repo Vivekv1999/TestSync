@@ -104,7 +104,7 @@ object UsageTracker {
 
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val now = System.currentTimeMillis()
-        val events = usm.queryEvents(now - 600_000L, now)
+        val events = usm.queryEvents(now - 3_600_000L, now)
         val event = UsageEvents.Event()
 
         var latestPkg: String? = null
@@ -129,7 +129,7 @@ object UsageTracker {
         if (latestPkg != null) return latestPkg
 
         // Fallback to recent usage stats bucket
-        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 10_000L, now)
+        val stats = usm.queryUsageStats(UsageStatsManager.INTERVAL_DAILY, now - 3_600_000L, now)
         return stats?.maxByOrNull { it.lastTimeUsed }?.packageName
     }
 

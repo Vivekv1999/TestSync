@@ -15,7 +15,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 import {useApp} from '../context/AppContext';
 import {useDialog} from '../components/AppDialog';
 import {AccountType} from '../types/models';
-import {colors} from '../theme/colors';
+import {colors, shadows} from '../theme/colors';
 
 export const AuthScreen: React.FC = () => {
   const {signIn, signUp} = useApp();
@@ -79,9 +79,12 @@ export const AuthScreen: React.FC = () => {
         <StatusBar barStyle="dark-content" backgroundColor={colors.bg} />
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.brandBox}>
+          <View style={styles.brandMark}>
+            <Text style={styles.brandMarkText}>TS</Text>
+          </View>
           <Text style={styles.title}>Test Sync</Text>
           <Text style={styles.subtitle}>
-            14-day closed beta tracker for Android teams and testers.
+            Closed beta tracker for Android teams and testers.
           </Text>
         </View>
 
@@ -213,20 +216,27 @@ export const AuthScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   scroll: {flexGrow: 1, justifyContent: 'center', padding: 20},
-  brandBox: {marginBottom: 20},
-  title: {color: colors.text, fontSize: 30, fontWeight: '800', letterSpacing: -0.5},
+  brandBox: {marginBottom: 22},
+  brandMark: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
+    backgroundColor: colors.surfaceDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+    ...shadows.card,
+  },
+  brandMarkText: {color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: 0.6},
+  title: {color: colors.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5},
   subtitle: {color: colors.textMuted, fontSize: 14, marginTop: 4, lineHeight: 20},
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 20,
     borderWidth: 1,
-    borderColor: colors.border,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 8,
-    shadowOffset: {width: 0, height: 2},
-    elevation: 2,
+    borderColor: colors.borderSubtle,
+    ...shadows.elevated,
   },
   cardTitle: {
     color: colors.text,

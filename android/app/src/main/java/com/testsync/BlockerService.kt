@@ -314,7 +314,7 @@ class BlockerService : Service() {
 
         val allTargetPackages = rules.map { it.packageName }.toSet()
         val fgPkg = UsageTracker.getCurrentForegroundPackage(this)
-        val isAllowed = fgPkg != null && WhitelistHelper.isCallOrEssentialPackage(
+        val isAllowed = fgPkg == null || WhitelistHelper.isCallOrEssentialPackage(
             pkg = fgPkg,
             context = this,
             targetPackages = allTargetPackages

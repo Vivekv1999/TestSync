@@ -41,7 +41,10 @@ object WhitelistHelper {
         "com.google.android.packageinstaller",
         "com.android.packageinstaller",
         "com.google.android.inputmethod.latin",
-        "com.samsung.android.honeyboard"
+        "com.samsung.android.honeyboard",
+        "com.google.android.gms",
+        "com.google.android.documentsui",
+        "com.android.documentsui"
     )
 
     fun getAllowedPackages(context: Context, targetPackages: Set<String>): Set<String> {

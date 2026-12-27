@@ -1,5 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {
+  LayoutAnimation,
   Linking,
   ScrollView,
   StyleSheet,
@@ -12,7 +13,7 @@ import {useApp} from '../context/AppContext';
 import {useDialog} from '../components/AppDialog';
 import {TestSyncNative} from '../native/TestSyncNative';
 import {Campaign, RuleStatusSnapshot} from '../types/models';
-import {colors} from '../theme/colors';
+import {colors, getAppAccent, shadows} from '../theme/colors';
 import {
   formatDuration,
   formatTimeHM,
@@ -96,12 +97,63 @@ export const TesterScreen: React.FC = () => {
     c => ruleStatusesByCampaign[c.id]?.state === 'COMPLETED',
   ).length;
   const notDoneCount = Math.max(0, joinedCampaigns.length - doneCount);
+  const overallPct =
+    joinedCampaigns.length > 0
+      ? Math.round((doneCount / joinedCampaigns.length) * 100)
+      : 0;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {joinedCampaigns.length > 0 && (
+        <View style={styles.overviewCard}>
+          <View style={styles.overviewTop}>
+            <View>
+              <Text style={styles.overviewTitle}>Today's Testing</Text>
+              <Text style={styles.overviewSub}>
+                {doneCount} of {joinedCampaigns.length} apps completed
+              </Text>
+            </View>
+            <View style={styles.overviewPctBadge}>
+              <Text style={styles.overviewPctText}>{overallPct}%</Text>
+            </View>
+          </View>
+
+          <View style={styles.overviewTrack}>
+            <View style={[styles.overviewFill, {width: `${overallPct}%`}]} />
+          </View>
+
+          <View style={styles.overviewStatsRow}>
+            <View style={styles.overviewStatTile}>
+              <Text style={styles.overviewStatVal}>{joinedCampaigns.length}</Text>
+              <Text style={styles.overviewStatLbl}>Joined</Text>
+            </View>
+            <View style={[styles.overviewStatTile, {backgroundColor: colors.successBg}]}>
+              <Text style={[styles.overviewStatVal, {color: colors.success}]}>
+                {doneCount}
+              </Text>
+              <Text style={styles.overviewStatLbl}>Done</Text>
+            </View>
+            <View
+              style={[
+                styles.overviewStatTile,
+                notDoneCount > 0 && {backgroundColor: colors.warningBg},
+              ]}>
+              <Text
+                style={[
+                  styles.overviewStatVal,
+                  {color: notDoneCount > 0 ? colors.warning : colors.textMuted},
+                ]}>
+                {notDoneCount}
+              </Text>
+              <Text style={styles.overviewStatLbl}>Pending</Text>
+            </View>
+          </View>
+        </View>
+      )}
+
       {/* Join by invite code */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Join a Closed Test</Text>
+      <View style={styles.joinCard}>
+        <Text style={styles.joinTitle}>Join a Closed Test</Text>
         <View style={styles.joinRow}>
           <TextInput
             style={[styles.input, styles.joinInput]}
@@ -114,6 +166,7 @@ export const TesterScreen: React.FC = () => {
           />
           <TouchableOpacity
             style={styles.joinBtn}
+            activeOpacity={0.85}
             onPress={handleJoin}
             disabled={joining}>
             <Text style={styles.joinBtnText}>{joining ? '...' : 'Join'}</Text>
@@ -130,49 +183,14 @@ export const TesterScreen: React.FC = () => {
         </View>
       )}
 
-      {joinedCampaigns.length > 0 && (
-        <View style={styles.overviewCard}>
-          <Text style={styles.overviewTitle}>Today's Testing Overview</Text>
-          <View style={styles.overviewGrid}>
-            <View style={styles.overviewStat}>
-              <Text style={[styles.overviewVal, {color: colors.text}]}>
-                {joinedCampaigns.length}
-              </Text>
-              <Text style={styles.overviewLbl}>Joined Apps</Text>
-            </View>
-            <View style={styles.overviewStat}>
-              <Text style={[styles.overviewVal, {color: colors.success}]}>
-                {doneCount}
-              </Text>
-              <Text style={styles.overviewLbl}>Done Today</Text>
-            </View>
-            <View
-              style={[
-                styles.overviewStat,
-                notDoneCount > 0 && {
-                  backgroundColor: colors.warningBg,
-                  borderColor: '#FDE68A',
-                },
-              ]}>
-              <Text
-                style={[
-                  styles.overviewVal,
-                  {color: notDoneCount > 0 ? colors.warning : colors.textMuted},
-                ]}>
-                {notDoneCount}
-              </Text>
-              <Text style={styles.overviewLbl}>Not Done</Text>
-            </View>
-          </View>
-        </View>
-      )}
-
       {joinedCampaigns.length === 0 ? (
         <View style={styles.emptyCard}>
-          <Text style={styles.emptyTitle}>No active test joined yet</Text>
+          <View style={styles.emptyIconBadge}>
+            <Text style={styles.emptyIconText}>✓</Text>
+          </View>
+          <Text style={styles.emptyTitle}>No active tests yet</Text>
           <Text style={styles.emptyText}>
-            Ask the developer for their 6-character invite code and enter it above. Test
-            Sync will show you the exact app to install and track for 14 days.
+            Enter the 6-character invite code from a developer above to start testing an app.
           </Text>
         </View>
       ) : (
@@ -187,6 +205,7 @@ export const TesterScreen: React.FC = () => {
               status={status}
               expanded={isOpen}
               onToggle={() => {
+                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
                 const nextOpen = !isOpen;
                 setExpandedId(nextOpen ? campaign.id : null);
                 if (nextOpen) {
@@ -352,6 +371,9 @@ const TesterCampaignAccordion: React.FC<{
     }
   };
 
+  const accent = getAppAccent(campaign.appName);
+  const initial = (campaign.appName || 'A').trim().charAt(0).toUpperCase();
+
   return (
     <View
       style={[
@@ -361,9 +383,13 @@ const TesterCampaignAccordion: React.FC<{
       ]}>
       <TouchableOpacity
         style={styles.accordionHeader}
-        activeOpacity={0.75}
+        activeOpacity={0.78}
         onPress={onToggle}>
-        <View style={{flex: 1, marginRight: 10}}>
+        <View style={[styles.appAvatar, {backgroundColor: accent.bg}]}>
+          <Text style={[styles.appAvatarText, {color: accent.fg}]}>{initial}</Text>
+        </View>
+
+        <View style={{flex: 1, marginRight: 8}}>
           <View style={styles.headerTitleRow}>
             <Text style={styles.appName} numberOfLines={1}>
               {campaign.appName}
@@ -376,40 +402,39 @@ const TesterCampaignAccordion: React.FC<{
           </View>
 
           <View style={styles.headerMetricsRow}>
-            <View style={styles.headerMetricPill}>
-              <Text style={styles.headerMetricText}>
-                Today:{' '}
-                <Text style={styles.headerMetricStrong}>
-                  {formatDuration(status.usedMs)}
-                </Text>{' '}
-                / {formatDuration(status.targetMs)}
-              </Text>
-            </View>
-            <View style={styles.headerMetricPill}>
-              <Text style={styles.headerMetricText}>
-                <Text style={styles.headerMetricStrong}>{daysLeft}d</Text> left
-              </Text>
-            </View>
+            <Text style={styles.headerMetaText}>
+              {formatDuration(status.usedMs)} / {formatDuration(status.targetMs)}
+            </Text>
+            <Text style={styles.headerDot}>•</Text>
+            <Text style={styles.headerMetaText}>{daysLeft}d left</Text>
+            {!installed && (
+              <>
+                <Text style={styles.headerDot}>•</Text>
+                <Text style={[styles.headerMetaText, {color: colors.danger, fontWeight: '700'}]}>
+                  Not Installed
+                </Text>
+              </>
+            )}
+          </View>
+
+          <View style={styles.headerMiniTrack}>
             <View
               style={[
-                styles.headerMetricPill,
-                !installed && {
-                  backgroundColor: colors.dangerBg,
-                  borderColor: '#FECACA',
+                styles.headerMiniFill,
+                {
+                  width: `${progressPct}%`,
+                  backgroundColor: isDoneToday ? colors.success : accent.fg,
                 },
-              ]}>
-              <Text
-                style={[
-                  styles.headerMetricText,
-                  !installed && {color: colors.danger, fontWeight: '700'},
-                ]}>
-                {installed ? 'Installed' : 'Not Installed'}
-              </Text>
-            </View>
+              ]}
+            />
           </View>
         </View>
 
-        <Text style={styles.chevron}>{expanded ? '▲' : '▼'}</Text>
+        <View style={[styles.chevronCircle, expanded && {backgroundColor: colors.primarySoft}]}>
+          <Text style={[styles.chevron, expanded && {color: colors.primary}]}>
+            {expanded ? '▲' : '▼'}
+          </Text>
+        </View>
       </TouchableOpacity>
 
       {expanded && (
@@ -616,13 +641,66 @@ const TesterCampaignAccordion: React.FC<{
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: 16, paddingBottom: 36},
+  overviewCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    marginBottom: 12,
+    ...shadows.card,
+  },
+  overviewTop: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  overviewTitle: {color: colors.text, fontSize: 16, fontWeight: '800'},
+  overviewSub: {color: colors.textMuted, fontSize: 12, marginTop: 2},
+  overviewPctBadge: {
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 10,
+  },
+  overviewPctText: {color: colors.primary, fontSize: 13, fontWeight: '800'},
+  overviewTrack: {
+    height: 6,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginTop: 12,
+    marginBottom: 12,
+  },
+  overviewFill: {height: '100%', backgroundColor: colors.success, borderRadius: 4},
+  overviewStatsRow: {flexDirection: 'row', gap: 8},
+  overviewStatTile: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    borderRadius: 11,
+    paddingVertical: 10,
+    alignItems: 'center',
+  },
+  overviewStatVal: {color: colors.text, fontSize: 18, fontWeight: '800'},
+  overviewStatLbl: {color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600'},
+  joinCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    marginBottom: 12,
+    ...shadows.card,
+  },
+  joinTitle: {color: colors.text, fontSize: 14, fontWeight: '700', marginBottom: 8},
   card: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     marginBottom: 12,
+    ...shadows.card,
   },
   cardTitle: {color: colors.text, fontSize: 15.5, fontWeight: '700', marginBottom: 10},
   joinRow: {flexDirection: 'row', gap: 8},
@@ -674,13 +752,31 @@ const styles = StyleSheet.create({
   overviewLbl: {color: colors.textMuted, fontSize: 11, marginTop: 2, fontWeight: '600'},
   emptyCard: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 22,
+    borderRadius: 18,
+    paddingVertical: 28,
+    paddingHorizontal: 22,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    alignItems: 'center',
+    ...shadows.card,
   },
-  emptyTitle: {color: colors.text, fontSize: 16, fontWeight: '700', marginBottom: 6},
-  emptyText: {color: colors.textMuted, fontSize: 13.5, lineHeight: 20},
+  emptyIconBadge: {
+    width: 48,
+    height: 48,
+    borderRadius: 15,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 12,
+  },
+  emptyIconText: {color: colors.primary, fontSize: 22, fontWeight: '800'},
+  emptyTitle: {color: colors.text, fontSize: 16.5, fontWeight: '800', marginBottom: 6},
+  emptyText: {
+    color: colors.textMuted,
+    fontSize: 13,
+    lineHeight: 19,
+    textAlign: 'center',
+  },
   alertBanner: {
     backgroundColor: colors.warningBg,
     borderRadius: 12,
@@ -692,14 +788,15 @@ const styles = StyleSheet.create({
   alertText: {color: '#92400E', fontSize: 12.5, fontWeight: '600'},
   accordionCard: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     marginBottom: 12,
     overflow: 'hidden',
+    ...shadows.card,
   },
   accordionCardPending: {
-    borderColor: '#FCD34D',
+    borderColor: '#FDE68A',
   },
   accordionCardOpen: {
     borderColor: colors.primary,
@@ -709,32 +806,49 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 14,
+    gap: 12,
   },
+  appAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  appAvatarText: {fontSize: 17, fontWeight: '800'},
   headerTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
   },
-  appName: {color: colors.text, fontSize: 17, fontWeight: '800', flexShrink: 1},
-  stateBadge: {paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6},
+  appName: {color: colors.text, fontSize: 16, fontWeight: '800', flexShrink: 1},
+  stateBadge: {paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6},
   stateBadgeText: {fontSize: 10.5, fontWeight: '800', letterSpacing: 0.4},
   headerMetricsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 6,
-    marginTop: 8,
+    marginTop: 4,
   },
-  headerMetricPill: {
-    backgroundColor: colors.bg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+  headerMetaText: {color: colors.textMuted, fontSize: 12, fontWeight: '500'},
+  headerDot: {color: colors.textSubtle, fontSize: 12},
+  headerMiniTrack: {
+    height: 3.5,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 2,
+    overflow: 'hidden',
+    marginTop: 7,
   },
-  headerMetricText: {color: colors.textMuted, fontSize: 11.5},
-  headerMetricStrong: {color: colors.text, fontWeight: '700'},
-  chevron: {color: colors.textMuted, fontSize: 13, fontWeight: '700'},
+  headerMiniFill: {height: '100%', borderRadius: 2},
+  chevronCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevron: {color: colors.textMuted, fontSize: 10, fontWeight: '800'},
   accordionBody: {
     borderTopWidth: 1,
     borderTopColor: colors.border,

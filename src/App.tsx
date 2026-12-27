@@ -1,24 +1,38 @@
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {
   ActivityIndicator,
+  Platform,
   StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
+  UIManager,
   View,
 } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+if (
+  Platform.OS === 'android' &&
+  UIManager.setLayoutAnimationEnabledExperimental
+) {
+  UIManager.setLayoutAnimationEnabledExperimental(true);
+}
 import {SafeAreaProvider, SafeAreaView} from 'react-native-safe-area-context';
 import {AppProvider, useApp} from './context/AppContext';
 import {DialogProvider} from './components/AppDialog';
 import {AuthScreen} from './screens/AuthScreen';
+import {OnboardingScreen} from './screens/OnboardingScreen';
 import {RoleSelectScreen} from './screens/RoleSelectScreen';
 import {TesterScreen} from './screens/TesterScreen';
 import {AdminScreen} from './screens/AdminScreen';
+import {ActivityFeedScreen} from './screens/ActivityFeedScreen';
 import {PermissionsScreen} from './screens/PermissionsScreen';
 import {ProfileScreen} from './screens/ProfileScreen';
 import {colors} from './theme/colors';
 
-type TabKey = 'tester' | 'developer' | 'permissions' | 'profile';
+const ONBOARDING_KEY = '@testsync_onboarding_done';
+
+type TabKey = 'tester' | 'developer' | 'permissions' | 'profile' | 'activity';
 
 const MainShell: React.FC = () => {
   const {
@@ -30,12 +44,45 @@ const MainShell: React.FC = () => {
     allCorePermissionsGranted,
   } = useApp();
   const [tab, setTab] = useState<TabKey | null>(null);
+  const [onboardingChecked, setOnboardingChecked] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
 
-  if (authLoading) {
+  useEffect(() => {
+    AsyncStorage.getItem(ONBOARDING_KEY)
+      .then(val => {
+        setShowOnboarding(val !== '1');
+        setOnboardingChecked(true);
+      })
+      .catch(() => {
+        setOnboardingChecked(true);
+      });
+  }, []);
+
+  if (authLoading || !onboardingChecked) {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color={colors.primary} />
+      <View style={styles.splash}>
+        <StatusBar barStyle="light-content" backgroundColor={colors.primary} />
+        <View style={styles.splashBadge}>
+          <Text style={styles.splashBadgeText}>TS</Text>
+        </View>
+        <Text style={styles.splashTitle}>Test Sync</Text>
+        <ActivityIndicator
+          size="small"
+          color="rgba(255,255,255,0.85)"
+          style={{marginTop: 18}}
+        />
       </View>
+    );
+  }
+
+  if (showOnboarding && !user) {
+    return (
+      <OnboardingScreen
+        onDone={() => {
+          AsyncStorage.setItem(ONBOARDING_KEY, '1').catch(() => {});
+          setShowOnboarding(false);
+        }}
+      />
     );
   }
 
@@ -48,7 +95,7 @@ const MainShell: React.FC = () => {
   }
 
   const activeTab: TabKey =
-    tab === 'profile' || tab === 'permissions'
+    tab === 'profile' || tab === 'permissions' || tab === 'activity'
       ? tab
       : canSwitchToDeveloper
       ? tab ?? (role === 'developer' ? 'developer' : 'tester')
@@ -64,32 +111,55 @@ const MainShell: React.FC = () => {
       <StatusBar barStyle="dark-content" backgroundColor={colors.surface} />
 
       <View style={styles.header}>
-        <View>
-          <Text style={styles.brand}>Test Sync</Text>
-          <Text style={styles.userText}>
-            {user.displayName} • {canSwitchToDeveloper ? 'Developer' : 'Tester'}
-          </Text>
+        <View style={styles.brandRow}>
+          <View style={styles.brandMark}>
+            <Text style={styles.brandMarkText}>TS</Text>
+          </View>
+          <View>
+            <Text style={styles.brand}>Test Sync</Text>
+            <Text style={styles.userText}>
+              {user.displayName} • {canSwitchToDeveloper ? 'Developer' : 'Tester'}
+            </Text>
+          </View>
         </View>
 
         <View style={styles.headerActions}>
           {canSwitchToDeveloper && (
-            <TouchableOpacity
-              style={styles.rolePill}
-              onPress={() => {
-                const next = activeTab === 'developer' ? 'tester' : 'developer';
-                setRole(next);
-                setTab(next);
-              }}>
-              <Text style={styles.rolePillText}>
-                {activeTab === 'developer' ? 'Dev ⇄ Test' : 'Test ⇄ Dev'}
-              </Text>
-            </TouchableOpacity>
+            <>
+              <TouchableOpacity
+                style={[
+                  styles.bellBtn,
+                  activeTab === 'activity' && styles.bellBtnActive,
+                ]}
+                activeOpacity={0.75}
+                onPress={() =>
+                  setTab(prev =>
+                    prev === 'activity' ? (role === 'developer' ? 'developer' : 'tester') : 'activity',
+                  )
+                }>
+                <View style={styles.bellDome} />
+                <View style={styles.bellBase} />
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.rolePill}
+                activeOpacity={0.75}
+                onPress={() => {
+                  const next = activeTab === 'developer' ? 'tester' : 'developer';
+                  setRole(next);
+                  setTab(next);
+                }}>
+                <Text style={styles.rolePillText}>
+                  {activeTab === 'developer' ? 'Tester View' : 'Dev View'}
+                </Text>
+              </TouchableOpacity>
+            </>
           )}
           <TouchableOpacity
             style={[
               styles.avatarBtn,
               activeTab === 'profile' && styles.avatarBtnActive,
             ]}
+            activeOpacity={0.8}
             onPress={() =>
               setTab(prev => (prev === 'profile' ? (canSwitchToDeveloper ? role : 'tester') : 'profile'))
             }>
@@ -101,6 +171,9 @@ const MainShell: React.FC = () => {
       <View style={styles.body}>
         {activeTab === 'tester' && <TesterScreen />}
         {activeTab === 'developer' && canSwitchToDeveloper && <AdminScreen />}
+        {activeTab === 'activity' && canSwitchToDeveloper && (
+          <ActivityFeedScreen onBack={() => setTab('developer')} />
+        )}
         {activeTab === 'permissions' && <PermissionsScreen />}
         {activeTab === 'profile' && (
           <ProfileScreen
@@ -229,6 +302,48 @@ export default function App() {
 
 const styles = StyleSheet.create({
   safe: {flex: 1, backgroundColor: colors.bg},
+  splash: {
+    flex: 1,
+    backgroundColor: colors.primary,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  splashBadge: {
+    width: 72,
+    height: 72,
+    borderRadius: 22,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  splashBadgeText: {color: '#FFFFFF', fontSize: 28, fontWeight: '800'},
+  splashTitle: {color: '#FFFFFF', fontSize: 24, fontWeight: '800', letterSpacing: -0.3},
+  bellBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.surfaceAlt,
+    borderWidth: 1,
+    borderColor: colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bellBtnActive: {borderColor: colors.primary, backgroundColor: colors.primarySoft},
+  bellDome: {
+    width: 10,
+    height: 10,
+    borderTopLeftRadius: 5,
+    borderTopRightRadius: 5,
+    backgroundColor: colors.text,
+  },
+  bellBase: {
+    width: 14,
+    height: 2.5,
+    borderRadius: 2,
+    backgroundColor: colors.text,
+    marginTop: 1,
+  },
   center: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -240,23 +355,33 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 11,
+    paddingVertical: 12,
     backgroundColor: colors.surface,
     borderBottomWidth: 1,
-    borderBottomColor: colors.border,
+    borderBottomColor: colors.borderSubtle,
   },
-  brand: {color: colors.text, fontSize: 18, fontWeight: '800', letterSpacing: -0.3},
-  userText: {color: colors.textSubtle, fontSize: 12},
-  headerActions: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  brandRow: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  brandMark: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: colors.surfaceDark,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  brandMarkText: {color: '#FFFFFF', fontSize: 13, fontWeight: '800', letterSpacing: 0.5},
+  brand: {color: colors.text, fontSize: 16.5, fontWeight: '800', letterSpacing: -0.3},
+  userText: {color: colors.textMuted, fontSize: 11.5, marginTop: 1},
+  headerActions: {flexDirection: 'row', alignItems: 'center', gap: 8},
   rolePill: {
     paddingHorizontal: 11,
     paddingVertical: 6,
     borderRadius: 20,
-    backgroundColor: colors.primarySoft,
+    backgroundColor: colors.surfaceAlt,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: colors.border,
   },
-  rolePillText: {color: colors.primary, fontSize: 12, fontWeight: '700'},
+  rolePillText: {color: colors.text, fontSize: 11.5, fontWeight: '700'},
   avatarBtn: {
     width: 36,
     height: 36,

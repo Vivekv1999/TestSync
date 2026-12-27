@@ -115,4 +115,21 @@ npm run firebase:generate; .\android\gradlew.bat -p android bundleRelease
   ```
 - **Missing `google-services.json` error:** Run `npm run firebase:generate` and verify `android\app\google-services.json` exists.
 - **"Unable to load script" on `app-debug.apk`:** Debug builds require Metro running on your PC (`npm start`) and USB port forwarding (`adb reverse tcp:8081 tcp:8081`). For a standalone APK that runs on any phone without Metro, build `assembleRelease` (`app-release.apk`) instead.
-- **Version conflict on Play Store:** Make sure `versionCode` in `android\app\build.gradle` is higher than the last uploaded build.
+- **Version conflict on Play Store:** Make sure `versionCode` in `package.json` is higher than the last uploaded build.
+
+---
+
+## 6. Google Play Store Publish Checklist
+
+Before submitting `app-release.aab` to Google Play Console, make sure you complete these Play Store requirements:
+
+1. **Release Signing Keystore:** Replace `signingConfigs.debug` with your own release `.keystore` in `android\app\build.gradle` (Section 3 above).
+2. **Privacy Policy URL:** Host your Privacy Policy online (matching the in-app **Privacy Policy & Data Safety** screen) and add the URL in Play Console → *App content → Privacy policy*.
+3. **Account Deletion:** Already built into the app (**Profile → Delete Account**). In Play Console → *Data safety*, declare that users can delete their account in-app.
+4. **Data Safety Form:** Declare collected data:
+   - *Personal info:* Name, Email address (for account & campaign management)
+   - *App activity:* App interactions / Usage time (for joined test apps only)
+5. **Sensitive Permissions Declaration (App Content):**
+   - **`PACKAGE_USAGE_STATS` (Usage Access):** Explain that it measures daily foreground minutes on user-opted beta test apps and enforces user-opted reminder gates.
+   - **`FOREGROUND_SERVICE_SPECIAL_USE`:** Already declared in `AndroidManifest.xml` with `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`; provide a short screen-recording video in Play Console showing the daily timer & overlay flow.
+   - **`READ_PHONE_STATE`:** Used only to hide overlays during active/incoming calls (no call logs or phone numbers read).

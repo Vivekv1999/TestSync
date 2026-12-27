@@ -155,4 +155,11 @@ export const TestSyncNative = {
     }
     return native.getAppVersion();
   },
+
+  async copyToClipboard(text: string): Promise<boolean> {
+    if (!isAndroidNativeReady || typeof native.copyToClipboard !== 'function') {
+      return false;
+    }
+    return native.copyToClipboard(text);
+  },
 };

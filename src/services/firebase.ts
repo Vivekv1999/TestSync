@@ -128,6 +128,21 @@ export const FirebaseService = {
     await fbSignOut(authInstance());
   },
 
+  async deleteAccount(uid: string): Promise<void> {
+    const membershipsSnap = await getDocs(
+      collection(db(), 'users', uid, 'memberships'),
+    );
+    const batch = writeBatch(db());
+    membershipsSnap.docs.forEach(d => batch.delete(d.ref));
+    batch.delete(doc(db(), 'users', uid));
+    await batch.commit();
+
+    const currentUser = authInstance().currentUser;
+    if (currentUser) {
+      await currentUser.delete();
+    }
+  },
+
   async tryGetFcmToken(): Promise<string | undefined> {
     try {
       const token = await getToken(getMessaging());

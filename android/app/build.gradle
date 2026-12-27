@@ -86,8 +86,8 @@ android {
         applicationId "com.testsync"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (pkgJson.versionCode ?: 1) as int
-        versionName (pkgJson.version ?: "1.0.0").toString()
+        versionCode((pkgJson.versionCode ?: 1).toInteger())
+        versionName((pkgJson.version ?: "1.0.0").toString())
     }
     signingConfigs {
         debug {

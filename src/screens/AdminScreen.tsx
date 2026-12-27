@@ -1,20 +1,28 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
+  Animated,
+  Easing,
+  LayoutAnimation,
+  Platform,
   ScrollView,
   Share,
   StyleSheet,
   Switch,
   Text,
   TextInput,
+  ToastAndroid,
   TouchableOpacity,
   View,
 } from 'react-native';
 import {useApp} from '../context/AppContext';
 import {useDialog} from '../components/AppDialog';
 import {FirebaseService} from '../services/firebase';
+import {TestSyncNative} from '../native/TestSyncNative';
 import {CreateCampaignScreen} from './CreateCampaignScreen';
+import {TesterDetailScreen} from './TesterDetailScreen';
+import {PlayConsoleReportScreen} from './PlayConsoleReportScreen';
 import {Campaign, CampaignTester, FeedbackEntry} from '../types/models';
-import {colors} from '../theme/colors';
+import {colors, getAppAccent, shadows} from '../theme/colors';
 import {
   buildQuestionnaireReport,
   formatDuration,
@@ -63,6 +71,62 @@ export const AdminScreen: React.FC = () => {
   const {ownedCampaigns} = useApp();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showCreateScreen, setShowCreateScreen] = useState(false);
+  const [detailTester, setDetailTester] = useState<{
+    campaign: Campaign;
+    tester: CampaignTester;
+    feedback: FeedbackEntry[];
+  } | null>(null);
+  const [reportData, setReportData] = useState<{
+    campaign: Campaign;
+    testers: CampaignTester[];
+    feedback: FeedbackEntry[];
+  } | null>(null);
+
+  const floatAnim = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (ownedCampaigns.length > 0) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: -7,
+          duration: 1400,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 1400,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ]),
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [ownedCampaigns.length, floatAnim]);
+
+  if (detailTester) {
+    return (
+      <TesterDetailScreen
+        campaign={detailTester.campaign}
+        tester={detailTester.tester}
+        feedback={detailTester.feedback}
+        onBack={() => setDetailTester(null)}
+      />
+    );
+  }
+
+  if (reportData) {
+    return (
+      <PlayConsoleReportScreen
+        campaign={reportData.campaign}
+        testers={reportData.testers}
+        feedback={reportData.feedback}
+        onBack={() => setReportData(null)}
+      />
+    );
+  }
 
   if (showCreateScreen) {
     return (
@@ -73,6 +137,56 @@ export const AdminScreen: React.FC = () => {
           setExpandedId(c.id);
         }}
       />
+    );
+  }
+
+  if (ownedCampaigns.length === 0) {
+    return (
+      <View style={styles.emptyScreen}>
+        <Animated.View
+          style={[
+            styles.emptyIllustrationWrap,
+            {transform: [{translateY: floatAnim}]},
+          ]}>
+          <View style={styles.emptyOuterRing}>
+            <View style={styles.emptyInnerCircle}>
+              <View style={styles.emptyBoxIcon}>
+                <View style={styles.emptyBoxBar} />
+                <View style={styles.emptyBoxBarShort} />
+                <View style={styles.emptyPlusBadge}>
+                  <Text style={styles.emptyPlusText}>+</Text>
+                </View>
+              </View>
+            </View>
+          </View>
+        </Animated.View>
+
+        <Text style={styles.emptyTitle}>Launch Your First Test</Text>
+        <Text style={styles.emptyText}>
+          Add your app, share a quick invite code, and track every tester's daily progress in real time.
+        </Text>
+
+        <View style={styles.emptyStepsRow}>
+          <View style={styles.emptyStepPill}>
+            <Text style={styles.emptyStepText}>1. Add App</Text>
+          </View>
+          <Text style={styles.emptyStepArrow}>→</Text>
+          <View style={styles.emptyStepPill}>
+            <Text style={styles.emptyStepText}>2. Share Code</Text>
+          </View>
+          <Text style={styles.emptyStepArrow}>→</Text>
+          <View style={styles.emptyStepPill}>
+            <Text style={styles.emptyStepText}>3. Track Daily</Text>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          style={styles.emptyCtaBtn}
+          activeOpacity={0.85}
+          onPress={() => setShowCreateScreen(true)}>
+          <Text style={styles.emptyCtaText}>+ Create Campaign</Text>
+        </TouchableOpacity>
+      </View>
     );
   }
 
@@ -87,10 +201,14 @@ export const AdminScreen: React.FC = () => {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.topRow}>
-        <Text style={styles.heading}>Dashboard</Text>
+      <View style={styles.topHeaderRow}>
+        <View>
+          <Text style={styles.heading}>Campaigns</Text>
+          <Text style={styles.subHeading}>Manage your app tests</Text>
+        </View>
         <TouchableOpacity
           style={styles.newBtn}
+          activeOpacity={0.85}
           onPress={() => setShowCreateScreen(true)}>
           <Text style={styles.newBtnText}>+ New App</Text>
         </TouchableOpacity>
@@ -101,7 +219,7 @@ export const AdminScreen: React.FC = () => {
           <Text style={[styles.overviewVal, {color: colors.text}]}>
             {ownedCampaigns.length}
           </Text>
-          <Text style={styles.overviewLbl}>Apps</Text>
+          <Text style={styles.overviewLbl}>Total Apps</Text>
         </View>
         <View style={styles.overviewDivider} />
         <View style={styles.overviewStat}>
@@ -119,22 +237,23 @@ export const AdminScreen: React.FC = () => {
         </View>
       </View>
 
-      {ownedCampaigns.length === 0 ? (
-        <View style={styles.card}>
-          <Text style={styles.emptyText}>Tap "+ New App" to launch your first campaign.</Text>
-        </View>
-      ) : (
         ownedCampaigns.map(campaign => (
           <CampaignAccordionItem
             key={campaign.id}
             campaign={campaign}
             expanded={expandedId === campaign.id}
-            onToggle={() =>
-              setExpandedId(prev => (prev === campaign.id ? null : campaign.id))
+            onToggle={() => {
+              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+              setExpandedId(prev => (prev === campaign.id ? null : campaign.id));
+            }}
+            onOpenTester={(tester, fb) =>
+              setDetailTester({campaign, tester, feedback: fb})
+            }
+            onOpenReport={(tList, fb) =>
+              setReportData({campaign, testers: tList, feedback: fb})
             }
           />
         ))
-      )}
     </ScrollView>
   );
 };
@@ -143,7 +262,9 @@ const CampaignAccordionItem: React.FC<{
   campaign: Campaign;
   expanded: boolean;
   onToggle: () => void;
-}> = ({campaign, expanded, onToggle}) => {
+  onOpenTester: (tester: CampaignTester, feedback: FeedbackEntry[]) => void;
+  onOpenReport: (testers: CampaignTester[], feedback: FeedbackEntry[]) => void;
+}> = ({campaign, expanded, onToggle, onOpenTester, onOpenReport}) => {
   const {showDialog} = useDialog();
   const [testers, setTesters] = useState<CampaignTester[]>([]);
   const [feedback, setFeedback] = useState<FeedbackEntry[]>([]);
@@ -165,6 +286,7 @@ const CampaignAccordionItem: React.FC<{
   );
   const [editMission, setEditMission] = useState(campaign.dailyMission || '');
   const [savingSettings, setSavingSettings] = useState(false);
+  const [copiedCode, setCopiedCode] = useState(false);
 
   useEffect(() => {
     const next12 = to12Hour(campaign.triggerHour);
@@ -270,6 +392,15 @@ const CampaignAccordionItem: React.FC<{
     }
   };
 
+  const handleCopyInvite = async () => {
+    await TestSyncNative.copyToClipboard(campaign.inviteCode);
+    setCopiedCode(true);
+    if (Platform.OS === 'android') {
+      ToastAndroid.show(`Copied ${campaign.inviteCode}`, ToastAndroid.SHORT);
+    }
+    setTimeout(() => setCopiedCode(false), 2000);
+  };
+
   const handleShareInvite = async () => {
     await Share.share({
       message: `Join ${campaign.appName} beta test (${campaign.durationDays}d):\nPlay Store: ${campaign.playStoreUrl}\nInvite Code: ${campaign.inviteCode}`,
@@ -313,17 +444,25 @@ const CampaignAccordionItem: React.FC<{
   };
 
   const openFilteredTesters = (filter: TesterFilter) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
     setTesterFilter(filter);
     setInnerTab('testers');
   };
+
+  const accent = getAppAccent(campaign.appName);
+  const initial = (campaign.appName || 'A').trim().charAt(0).toUpperCase();
 
   return (
     <View style={[styles.accordionCard, expanded && styles.accordionCardOpen]}>
       <TouchableOpacity
         style={styles.accordionHeader}
-        activeOpacity={0.75}
+        activeOpacity={0.78}
         onPress={onToggle}>
-        <View style={{flex: 1, marginRight: 10}}>
+        <View style={[styles.appAvatar, {backgroundColor: accent.bg}]}>
+          <Text style={[styles.appAvatarText, {color: accent.fg}]}>{initial}</Text>
+        </View>
+
+        <View style={{flex: 1, marginRight: 8}}>
           <View style={styles.headerTitleRow}>
             <Text style={styles.appName} numberOfLines={1}>
               {campaign.appName}
@@ -361,7 +500,7 @@ const CampaignAccordionItem: React.FC<{
             </Text>
             <Text style={styles.headerDot}>•</Text>
             <Text style={styles.headerMetaText}>
-              {isEnded ? 'Done' : `${daysLeft}d left`}
+              {isEnded ? 'Completed' : `${daysLeft}d left`}
             </Text>
             {revokedCount > 0 && (
               <>
@@ -372,9 +511,22 @@ const CampaignAccordionItem: React.FC<{
               </>
             )}
           </View>
+
+          <View style={styles.headerMiniTrack}>
+            <View
+              style={[
+                styles.headerMiniFill,
+                {width: `${campaignPct}%`, backgroundColor: accent.fg},
+              ]}
+            />
+          </View>
         </View>
 
-        <Text style={styles.chevron}>{expanded ? '▲' : '▼'}</Text>
+        <View style={[styles.chevronCircle, expanded && {backgroundColor: colors.primarySoft}]}>
+          <Text style={[styles.chevron, expanded && {color: colors.primary}]}>
+            {expanded ? '▲' : '▼'}
+          </Text>
+        </View>
       </TouchableOpacity>
 
       {expanded && (
@@ -393,7 +545,10 @@ const CampaignAccordionItem: React.FC<{
                 <TouchableOpacity
                   key={key}
                   style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                  onPress={() => setInnerTab(key)}>
+                  onPress={() => {
+                    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                    setInnerTab(key);
+                  }}>
                   <Text style={[styles.segmentText, active && styles.segmentTextActive]}>
                     {label}
                   </Text>
@@ -425,10 +580,20 @@ const CampaignAccordionItem: React.FC<{
               </View>
 
               <View style={styles.inviteRow}>
-                <View>
-                  <Text style={styles.inviteLbl}>INVITE CODE</Text>
-                  <Text style={styles.inviteCode}>{campaign.inviteCode}</Text>
-                </View>
+                <TouchableOpacity
+                  style={{flex: 1}}
+                  activeOpacity={0.7}
+                  onPress={handleCopyInvite}>
+                  <Text style={styles.inviteLbl}>INVITE CODE • TAP TO COPY</Text>
+                  <View style={{flexDirection: 'row', alignItems: 'center', gap: 8}}>
+                    <Text style={styles.inviteCode}>{campaign.inviteCode}</Text>
+                    {copiedCode && (
+                      <View style={styles.copiedPill}>
+                        <Text style={styles.copiedPillText}>✓ Copied</Text>
+                      </View>
+                    )}
+                  </View>
+                </TouchableOpacity>
                 <TouchableOpacity style={styles.shareBtn} onPress={handleShareInvite}>
                   <Text style={styles.shareBtnText}>Share</Text>
                 </TouchableOpacity>
@@ -487,8 +652,8 @@ const CampaignAccordionItem: React.FC<{
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.secondaryBtn}
-                  onPress={handleExportReport}>
-                  <Text style={styles.secondaryBtnText}>Export</Text>
+                  onPress={() => onOpenReport(testers, feedback)}>
+                  <Text style={styles.secondaryBtnText}>Report</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.deleteBtn}
@@ -681,8 +846,10 @@ const CampaignAccordionItem: React.FC<{
                   }
 
                   return (
-                    <View
+                    <TouchableOpacity
                       key={t.uid}
+                      activeOpacity={0.75}
+                      onPress={() => onOpenTester(t, feedback)}
                       style={[
                         styles.testerCard,
                         !isLeft && t.permissionRevoked && styles.testerCardWarn,
@@ -750,7 +917,7 @@ const CampaignAccordionItem: React.FC<{
                           );
                         })}
                       </View>
-                    </View>
+                    </TouchableOpacity>
                   );
                 })
               )}
@@ -817,17 +984,18 @@ const LegendDot: React.FC<{color: string; label: string}> = ({color, label}) => 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: 16, paddingBottom: 36},
-  topRow: {
+  topHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 14,
   },
-  heading: {color: colors.text, fontSize: 21, fontWeight: '800'},
+  heading: {color: colors.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3},
+  subHeading: {color: colors.textMuted, fontSize: 12.5, marginTop: 1},
   newBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 9,
     borderRadius: 10,
   },
   newBtnText: {color: '#FFFFFF', fontWeight: '700', fontSize: 13},
@@ -835,16 +1003,110 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     paddingVertical: 14,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
     marginBottom: 14,
+    ...shadows.card,
   },
   overviewStat: {flex: 1, alignItems: 'center'},
   overviewDivider: {width: 1, height: 28, backgroundColor: colors.border},
   overviewVal: {fontSize: 20, fontWeight: '800'},
   overviewLbl: {color: colors.textMuted, fontSize: 11.5, marginTop: 2, fontWeight: '600'},
+  emptyScreen: {
+    flex: 1,
+    backgroundColor: colors.bg,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: 28,
+  },
+  emptyIllustrationWrap: {marginBottom: 22},
+  emptyOuterRing: {
+    width: 108,
+    height: 108,
+    borderRadius: 54,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyInnerCircle: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...shadows.card,
+  },
+  emptyBoxIcon: {
+    width: 34,
+    height: 36,
+    borderRadius: 8,
+    borderWidth: 2.2,
+    borderColor: colors.primary,
+    padding: 5,
+    justifyContent: 'center',
+    gap: 4,
+  },
+  emptyBoxBar: {
+    height: 3,
+    width: '100%',
+    borderRadius: 2,
+    backgroundColor: colors.primary,
+  },
+  emptyBoxBarShort: {
+    height: 3,
+    width: '65%',
+    borderRadius: 2,
+    backgroundColor: '#A5B4FC',
+  },
+  emptyPlusBadge: {
+    position: 'absolute',
+    right: -7,
+    bottom: -7,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: colors.surface,
+  },
+  emptyPlusText: {color: '#FFFFFF', fontSize: 12, fontWeight: '800', marginTop: -1},
+  emptyTitle: {
+    color: colors.text,
+    fontSize: 21,
+    fontWeight: '800',
+    marginBottom: 8,
+    textAlign: 'center',
+  },
+  emptyStepsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 16,
+    marginBottom: 24,
+  },
+  emptyStepPill: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 20,
+  },
+  emptyStepText: {color: colors.textMuted, fontSize: 11, fontWeight: '700'},
+  emptyStepArrow: {color: colors.textSubtle, fontSize: 12, fontWeight: '700'},
+  emptyCtaBtn: {
+    backgroundColor: colors.primary,
+    paddingHorizontal: 26,
+    paddingVertical: 14,
+    borderRadius: 12,
+    ...shadows.card,
+  },
+  emptyCtaText: {color: '#FFFFFF', fontSize: 15, fontWeight: '700'},
   card: {
     backgroundColor: colors.surface,
     borderRadius: 14,
@@ -903,11 +1165,12 @@ const styles = StyleSheet.create({
   primaryBtnText: {color: '#FFFFFF', fontSize: 14, fontWeight: '700'},
   accordionCard: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 10,
+    borderColor: colors.borderSubtle,
+    marginBottom: 12,
     overflow: 'hidden',
+    ...shadows.card,
   },
   accordionCardOpen: {borderColor: colors.primary},
   accordionHeader: {
@@ -915,15 +1178,40 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     padding: 14,
+    gap: 12,
   },
+  appAvatar: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  appAvatarText: {fontSize: 17, fontWeight: '800'},
   headerTitleRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  appName: {color: colors.text, fontSize: 16.5, fontWeight: '800', flexShrink: 1},
+  appName: {color: colors.text, fontSize: 16, fontWeight: '800', flexShrink: 1},
   statusPill: {paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6},
   statusPillText: {fontSize: 10.5, fontWeight: '700'},
-  headerMetaRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 5},
+  headerMetaRow: {flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4},
   headerMetaText: {color: colors.textMuted, fontSize: 12, fontWeight: '500'},
   headerDot: {color: colors.textSubtle, fontSize: 12},
-  chevron: {color: colors.textSubtle, fontSize: 12, fontWeight: '700'},
+  headerMiniTrack: {
+    height: 3.5,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 2,
+    overflow: 'hidden',
+    marginTop: 7,
+  },
+  headerMiniFill: {height: '100%', borderRadius: 2},
+  chevronCircle: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.surfaceAlt,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  chevron: {color: colors.textMuted, fontSize: 10, fontWeight: '800'},
   accordionBody: {
     borderTopWidth: 1,
     borderTopColor: colors.border,
@@ -974,6 +1262,13 @@ const styles = StyleSheet.create({
   },
   inviteLbl: {color: colors.primary, fontSize: 10, fontWeight: '700'},
   inviteCode: {color: colors.text, fontSize: 19, fontWeight: '800', letterSpacing: 1.5},
+  copiedPill: {
+    backgroundColor: colors.successBg,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  copiedPillText: {color: colors.success, fontSize: 11, fontWeight: '700'},
   shareBtn: {
     backgroundColor: colors.primary,
     paddingHorizontal: 14,
@@ -1057,7 +1352,13 @@ const styles = StyleSheet.create({
   legendItem: {flexDirection: 'row', alignItems: 'center', gap: 5},
   legendSwatch: {width: 8, height: 8, borderRadius: 4},
   legendText: {color: colors.textSubtle, fontSize: 11},
-  emptyText: {color: colors.textMuted, fontSize: 13},
+  emptyText: {
+    color: colors.textMuted,
+    fontSize: 13.5,
+    lineHeight: 20,
+    textAlign: 'center',
+    maxWidth: 300,
+  },
   testerCard: {
     backgroundColor: colors.bg,
     borderWidth: 1,

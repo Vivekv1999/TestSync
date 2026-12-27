@@ -101,6 +101,16 @@ export const TesterScreen: React.FC = () => {
     joinedCampaigns.length > 0
       ? Math.round((doneCount / joinedCampaigns.length) * 100)
       : 0;
+  const totalUsedTodayMs = joinedCampaigns.reduce(
+    (sum, c) => sum + (ruleStatusesByCampaign[c.id]?.usedMs ?? 0),
+    0,
+  );
+  const rankBadge =
+    doneCount === joinedCampaigns.length && joinedCampaigns.length > 0
+      ? 'All Clear Today'
+      : doneCount > 0
+      ? 'In Progress'
+      : 'Ready to Test';
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
@@ -108,9 +118,13 @@ export const TesterScreen: React.FC = () => {
         <View style={styles.overviewCard}>
           <View style={styles.overviewTop}>
             <View>
+              <View style={styles.rankPill}>
+                <Text style={styles.rankPillText}>{rankBadge}</Text>
+              </View>
               <Text style={styles.overviewTitle}>Today's Testing</Text>
               <Text style={styles.overviewSub}>
-                {doneCount} of {joinedCampaigns.length} apps completed
+                {doneCount} of {joinedCampaigns.length} apps completed •{' '}
+                {formatDuration(totalUsedTodayMs)} tested today
               </Text>
             </View>
             <View style={styles.overviewPctBadge}>
@@ -611,6 +625,24 @@ const TesterCampaignAccordion: React.FC<{
                 </TouchableOpacity>
               ))}
             </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.quickChipsRow}>
+              {[
+                'Smooth & fast',
+                'No bugs found today',
+                'UI looks clean',
+                'Found a crash/bug',
+              ].map(preset => (
+                <TouchableOpacity
+                  key={preset}
+                  style={styles.quickChip}
+                  onPress={() => setFbText(preset)}>
+                  <Text style={styles.quickChipText}>+ {preset}</Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
             <TextInput
               style={[styles.input, styles.textArea]}
               placeholder="What did you test today?"
@@ -656,6 +688,15 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   overviewTitle: {color: colors.text, fontSize: 16, fontWeight: '800'},
+  rankPill: {
+    alignSelf: 'flex-start',
+    backgroundColor: colors.primarySoft,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+    marginBottom: 4,
+  },
+  rankPillText: {color: colors.primary, fontSize: 10, fontWeight: '800'},
   overviewSub: {color: colors.textMuted, fontSize: 12, marginTop: 2},
   overviewPctBadge: {
     backgroundColor: colors.primarySoft,
@@ -983,6 +1024,17 @@ const styles = StyleSheet.create({
   catBtnActive: {backgroundColor: colors.primary, borderColor: colors.primary},
   catBtnText: {color: colors.textMuted, fontSize: 13, fontWeight: '600'},
   catBtnTextActive: {color: '#FFFFFF'},
+  quickChipsRow: {marginBottom: 10},
+  quickChip: {
+    backgroundColor: colors.bg,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    marginRight: 6,
+  },
+  quickChipText: {color: colors.textMuted, fontSize: 11.5, fontWeight: '600'},
   textArea: {minHeight: 70, textAlignVertical: 'top', marginBottom: 10},
   secondaryBtn: {
     backgroundColor: colors.surfaceAlt,

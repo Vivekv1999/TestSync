@@ -9,92 +9,172 @@ import {
 import {useApp} from '../context/AppContext';
 import {TestSyncNative} from '../native/TestSyncNative';
 import {PermissionKey} from '../types/models';
-import {colors} from '../theme/colors';
+import {colors, shadows} from '../theme/colors';
 
 interface PermItem {
   key: PermissionKey;
   title: string;
+  subtitle: string;
   actionLabel: string;
+  symbol: string;
 }
 
 const ITEMS: PermItem[] = [
   {
     key: 'usageAccess',
     title: 'Usage Access',
-    actionLabel: 'Open Usage Access',
+    subtitle: 'Counts daily test minutes in joined apps',
+    actionLabel: 'Enable Usage Access',
+    symbol: '⏱',
   },
   {
     key: 'overlay',
     title: 'Display Over Other Apps',
-    actionLabel: 'Allow Display Over Other Apps',
+    subtitle: 'Shows the reminder & lock screen when due',
+    actionLabel: 'Enable Overlay',
+    symbol: '◫',
   },
 ];
 
 export const PermissionsScreen: React.FC = () => {
   const {permissions, refreshPermissions, allCorePermissionsGranted} = useApp();
 
+  const grantedCount = ITEMS.filter(i => permissions[i.key]).length;
+  const pct = Math.round((grantedCount / ITEMS.length) * 100);
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      <View style={styles.headerRow}>
+        <View>
+          <Text style={styles.heading}>Permissions</Text>
+          <Text style={styles.subHeading}>Required for tracking & reminders</Text>
+        </View>
+        <TouchableOpacity
+          style={styles.refreshChip}
+          activeOpacity={0.75}
+          onPress={refreshPermissions}>
+          <Text style={styles.refreshChipText}>↻ Refresh</Text>
+        </TouchableOpacity>
+      </View>
+
       <View style={styles.summaryCard}>
-        <Text style={styles.title}>Required Permissions</Text>
-        <View
-          style={[
-            styles.statusRow,
-            {
-              backgroundColor: allCorePermissionsGranted
-                ? colors.successBg
-                : colors.warningBg,
-            },
-          ]}>
+        <View style={styles.summaryTop}>
+          <View
+            style={[
+              styles.summaryBadge,
+              {
+                backgroundColor: allCorePermissionsGranted
+                  ? colors.successBg
+                  : colors.warningBg,
+              },
+            ]}>
+            <Text
+              style={[
+                styles.summaryBadgeText,
+                {
+                  color: allCorePermissionsGranted
+                    ? colors.success
+                    : colors.warning,
+                },
+              ]}>
+              {allCorePermissionsGranted ? '✓' : '!'}
+            </Text>
+          </View>
+          <View style={{flex: 1}}>
+            <Text style={styles.summaryTitle}>
+              {allCorePermissionsGranted ? 'All Set' : 'Setup Needed'}
+            </Text>
+            <Text style={styles.summarySub}>
+              {grantedCount} of {ITEMS.length} required permissions enabled
+            </Text>
+          </View>
           <Text
             style={[
-              styles.statusText,
+              styles.summaryPct,
               {color: allCorePermissionsGranted ? colors.success : colors.warning},
             ]}>
-            {allCorePermissionsGranted
-              ? '✓ Required permissions enabled'
-              : 'Enable the 2 required permissions below in Settings'}
+            {pct}%
           </Text>
+        </View>
+
+        <View style={styles.progressTrack}>
+          <View
+            style={[
+              styles.progressFill,
+              {
+                width: `${pct}%`,
+                backgroundColor: allCorePermissionsGranted
+                  ? colors.success
+                  : colors.warning,
+              },
+            ]}
+          />
         </View>
       </View>
 
       {ITEMS.map(item => {
         const granted = permissions[item.key];
         return (
-          <View key={item.key} style={styles.permCard}>
+          <View
+            key={item.key}
+            style={[
+              styles.permCard,
+              !granted && styles.permCardPending,
+            ]}>
             <View style={styles.permTop}>
-              <View style={{flex: 1, marginRight: 10}}>
-                <Text style={styles.permTitle}>{item.title}</Text>
-                <Text style={styles.permTag}>Required</Text>
+              <View
+                style={[
+                  styles.permIconBox,
+                  {
+                    backgroundColor: granted
+                      ? colors.successBg
+                      : colors.primarySoft,
+                  },
+                ]}>
+                <Text
+                  style={[
+                    styles.permIconText,
+                    {color: granted ? colors.success : colors.primary},
+                  ]}>
+                  {granted ? '✓' : item.symbol}
+                </Text>
               </View>
+
+              <View style={{flex: 1, marginRight: 8}}>
+                <Text style={styles.permTitle}>{item.title}</Text>
+                <Text style={styles.permSub}>{item.subtitle}</Text>
+              </View>
+
               <View
                 style={[
                   styles.pill,
-                  {backgroundColor: granted ? colors.successBg : colors.surfaceAlt},
+                  {
+                    backgroundColor: granted
+                      ? colors.successBg
+                      : colors.warningBg,
+                  },
                 ]}>
                 <Text
                   style={[
                     styles.pillText,
-                    {color: granted ? colors.success : colors.textSubtle},
+                    {color: granted ? colors.success : colors.warning},
                   ]}>
                   {granted ? 'Enabled' : 'Off'}
                 </Text>
               </View>
             </View>
+
             {!granted && (
               <TouchableOpacity
                 style={styles.actionBtn}
+                activeOpacity={0.85}
                 onPress={() => TestSyncNative.openPermissionSettings(item.key)}>
-                <Text style={styles.actionBtnText}>{item.actionLabel}</Text>
+                <Text style={styles.actionBtnText}>{item.actionLabel} →</Text>
               </TouchableOpacity>
             )}
           </View>
         );
       })}
-
-      <TouchableOpacity style={styles.refreshBtn} onPress={refreshPermissions}>
-        <Text style={styles.refreshText}>↻ Refresh Status</Text>
-      </TouchableOpacity>
     </ScrollView>
   );
 };
@@ -102,48 +182,92 @@ export const PermissionsScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: colors.bg},
   content: {padding: 16, paddingBottom: 32},
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  heading: {color: colors.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.3},
+  subHeading: {color: colors.textMuted, fontSize: 12.5, marginTop: 1},
+  refreshChip: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    ...shadows.card,
+  },
+  refreshChipText: {color: colors.primary, fontSize: 12.5, fontWeight: '700'},
   summaryCard: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
+    borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: colors.border,
+    borderColor: colors.borderSubtle,
+    marginBottom: 14,
+    ...shadows.card,
+  },
+  summaryTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
     marginBottom: 12,
   },
-  title: {color: colors.text, fontSize: 19, fontWeight: '700'},
-  statusRow: {borderRadius: 10, padding: 10, marginTop: 12},
-  statusText: {fontSize: 12.5, fontWeight: '600'},
+  summaryBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryBadgeText: {fontSize: 18, fontWeight: '800'},
+  summaryTitle: {color: colors.text, fontSize: 16, fontWeight: '800'},
+  summarySub: {color: colors.textMuted, fontSize: 12, marginTop: 1},
+  summaryPct: {fontSize: 15, fontWeight: '800'},
+  progressTrack: {
+    height: 6,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 4,
+    overflow: 'hidden',
+  },
+  progressFill: {height: '100%', borderRadius: 4},
   permCard: {
     backgroundColor: colors.surface,
-    borderRadius: 14,
-    padding: 14,
+    borderRadius: 16,
+    padding: 15,
     borderWidth: 1,
-    borderColor: colors.border,
-    marginBottom: 10,
+    borderColor: colors.borderSubtle,
+    marginBottom: 12,
+    ...shadows.card,
   },
-  permTop: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center'},
+  permCardPending: {
+    borderColor: '#FDE68A',
+  },
+  permTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  permIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  permIconText: {fontSize: 17, fontWeight: '800'},
   permTitle: {color: colors.text, fontSize: 15, fontWeight: '700'},
-  permTag: {color: colors.textSubtle, fontSize: 11.5, marginTop: 2},
-  pill: {paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20},
-  pillText: {fontSize: 12, fontWeight: '700'},
+  permSub: {color: colors.textMuted, fontSize: 12, marginTop: 2},
+  pill: {paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8},
+  pillText: {fontSize: 11, fontWeight: '800'},
   actionBtn: {
-    backgroundColor: colors.primarySoft,
-    borderRadius: 9,
-    paddingVertical: 10,
-    alignItems: 'center',
-    marginTop: 10,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  actionBtnText: {color: colors.primary, fontSize: 13, fontWeight: '700'},
-  refreshBtn: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
+    backgroundColor: colors.primary,
     borderRadius: 10,
-    paddingVertical: 12,
+    paddingVertical: 11,
     alignItems: 'center',
-    marginTop: 6,
+    marginTop: 14,
   },
-  refreshText: {color: colors.textMuted, fontSize: 13.5, fontWeight: '600'},
+  actionBtnText: {color: '#FFFFFF', fontSize: 13.5, fontWeight: '700'},
 });

@@ -125,34 +125,20 @@ const MainShell: React.FC = () => {
 
         <View style={styles.headerActions}>
           {canSwitchToDeveloper && (
-            <>
-              <TouchableOpacity
-                style={[
-                  styles.bellBtn,
-                  activeTab === 'activity' && styles.bellBtnActive,
-                ]}
-                activeOpacity={0.75}
-                onPress={() =>
-                  setTab(prev =>
-                    prev === 'activity' ? (role === 'developer' ? 'developer' : 'tester') : 'activity',
-                  )
-                }>
-                <View style={styles.bellDome} />
-                <View style={styles.bellBase} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.rolePill}
-                activeOpacity={0.75}
-                onPress={() => {
-                  const next = activeTab === 'developer' ? 'tester' : 'developer';
-                  setRole(next);
-                  setTab(next);
-                }}>
-                <Text style={styles.rolePillText}>
-                  {activeTab === 'developer' ? 'Tester View' : 'Dev View'}
-                </Text>
-              </TouchableOpacity>
-            </>
+            <TouchableOpacity
+              style={[
+                styles.bellBtn,
+                activeTab === 'activity' && styles.bellBtnActive,
+              ]}
+              activeOpacity={0.75}
+              onPress={() =>
+                setTab(prev =>
+                  prev === 'activity' ? (role === 'developer' ? 'developer' : 'tester') : 'activity',
+                )
+              }>
+              <View style={styles.bellDome} />
+              <View style={styles.bellBase} />
+            </TouchableOpacity>
           )}
           <TouchableOpacity
             style={[
@@ -373,15 +359,6 @@ const styles = StyleSheet.create({
   brand: {color: colors.text, fontSize: 16.5, fontWeight: '800', letterSpacing: -0.3},
   userText: {color: colors.textMuted, fontSize: 11.5, marginTop: 1},
   headerActions: {flexDirection: 'row', alignItems: 'center', gap: 8},
-  rolePill: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 20,
-    backgroundColor: colors.surfaceAlt,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  rolePillText: {color: colors.text, fontSize: 11.5, fontWeight: '700'},
   avatarBtn: {
     width: 36,
     height: 36,

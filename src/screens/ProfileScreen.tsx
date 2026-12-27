@@ -74,6 +74,14 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    const next12 = to12(devAlertSettings.hour);
+    setAlertEnabled(devAlertSettings.enabled);
+    setAlertHour12(String(next12.h12));
+    setAlertMinute(String(devAlertSettings.minute).padStart(2, '0'));
+    setAlertPeriod(next12.period);
+  }, [devAlertSettings]);
+
   if (showPrivacy) {
     return <PrivacyPolicyScreen onBack={() => setShowPrivacy(false)} />;
   }
@@ -106,14 +114,6 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
       ],
     });
   };
-
-  useEffect(() => {
-    const next12 = to12(devAlertSettings.hour);
-    setAlertEnabled(devAlertSettings.enabled);
-    setAlertHour12(String(next12.h12));
-    setAlertMinute(String(devAlertSettings.minute).padStart(2, '0'));
-    setAlertPeriod(next12.period);
-  }, [devAlertSettings]);
 
   const handleSaveDevAlert = async (nextEnabled = alertEnabled) => {
     const h = to24(alertHour12, alertPeriod);

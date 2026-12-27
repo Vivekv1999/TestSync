@@ -19,6 +19,7 @@ import {useDialog} from '../components/AppDialog';
 import {FirebaseService} from '../services/firebase';
 import {TestSyncNative} from '../native/TestSyncNative';
 import {CreateCampaignScreen} from './CreateCampaignScreen';
+import {EditCampaignScreen} from './EditCampaignScreen';
 import {TesterDetailScreen} from './TesterDetailScreen';
 import {PlayConsoleReportScreen} from './PlayConsoleReportScreen';
 import {Campaign, CampaignTester, FeedbackEntry} from '../types/models';
@@ -71,6 +72,7 @@ export const AdminScreen: React.FC = () => {
   const {ownedCampaigns} = useApp();
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showCreateScreen, setShowCreateScreen] = useState(false);
+  const [editingCampaign, setEditingCampaign] = useState<Campaign | null>(null);
   const [detailTester, setDetailTester] = useState<{
     campaign: Campaign;
     tester: CampaignTester;
@@ -105,6 +107,15 @@ export const AdminScreen: React.FC = () => {
     loop.start();
     return () => loop.stop();
   }, [ownedCampaigns.length, floatAnim]);
+
+  if (editingCampaign) {
+    return (
+      <EditCampaignScreen
+        campaign={editingCampaign}
+        onBack={() => setEditingCampaign(null)}
+      />
+    );
+  }
 
   if (detailTester) {
     return (
@@ -237,23 +248,24 @@ export const AdminScreen: React.FC = () => {
         </View>
       </View>
 
-        ownedCampaigns.map(campaign => (
-          <CampaignAccordionItem
-            key={campaign.id}
-            campaign={campaign}
-            expanded={expandedId === campaign.id}
-            onToggle={() => {
-              LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-              setExpandedId(prev => (prev === campaign.id ? null : campaign.id));
-            }}
-            onOpenTester={(tester, fb) =>
-              setDetailTester({campaign, tester, feedback: fb})
-            }
-            onOpenReport={(tList, fb) =>
-              setReportData({campaign, testers: tList, feedback: fb})
-            }
-          />
-        ))
+      {ownedCampaigns.map(campaign => (
+        <CampaignAccordionItem
+          key={campaign.id}
+          campaign={campaign}
+          expanded={expandedId === campaign.id}
+          onToggle={() => {
+            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+            setExpandedId(prev => (prev === campaign.id ? null : campaign.id));
+          }}
+          onOpenTester={(tester, fb) =>
+            setDetailTester({campaign, tester, feedback: fb})
+          }
+          onOpenReport={(tList, fb) =>
+            setReportData({campaign, testers: tList, feedback: fb})
+          }
+          onEditRules={() => setEditingCampaign(campaign)}
+        />
+      ))}
     </ScrollView>
   );
 };
@@ -264,45 +276,14 @@ const CampaignAccordionItem: React.FC<{
   onToggle: () => void;
   onOpenTester: (tester: CampaignTester, feedback: FeedbackEntry[]) => void;
   onOpenReport: (testers: CampaignTester[], feedback: FeedbackEntry[]) => void;
-}> = ({campaign, expanded, onToggle, onOpenTester, onOpenReport}) => {
+  onEditRules: () => void;
+}> = ({campaign, expanded, onToggle, onOpenTester, onOpenReport, onEditRules}) => {
   const {showDialog} = useDialog();
   const [testers, setTesters] = useState<CampaignTester[]>([]);
   const [feedback, setFeedback] = useState<FeedbackEntry[]>([]);
   const [innerTab, setInnerTab] = useState<AccordionTab>('overview');
   const [testerFilter, setTesterFilter] = useState<TesterFilter>('ALL');
-
-  const initial12 = to12Hour(campaign.triggerHour);
-  const [editingSettings, setEditingSettings] = useState(false);
-  const [editHour12, setEditHour12] = useState(String(initial12.hour12));
-  const [editMinute, setEditMinute] = useState(
-    String(campaign.triggerMinute).padStart(2, '0'),
-  );
-  const [editPeriod, setEditPeriod] = useState<Meridiem>(initial12.period);
-  const [editMinutesPerDay, setEditMinutesPerDay] = useState(
-    String(campaign.dailyMinutes),
-  );
-  const [editFirstUnlock, setEditFirstUnlock] = useState(
-    Boolean(campaign.triggerOnFirstUnlock),
-  );
-  const [editMission, setEditMission] = useState(campaign.dailyMission || '');
-  const [savingSettings, setSavingSettings] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
-
-  useEffect(() => {
-    const next12 = to12Hour(campaign.triggerHour);
-    setEditHour12(String(next12.hour12));
-    setEditMinute(String(campaign.triggerMinute).padStart(2, '0'));
-    setEditPeriod(next12.period);
-    setEditMinutesPerDay(String(campaign.dailyMinutes));
-    setEditFirstUnlock(Boolean(campaign.triggerOnFirstUnlock));
-    setEditMission(campaign.dailyMission || '');
-  }, [
-    campaign.triggerHour,
-    campaign.triggerMinute,
-    campaign.dailyMinutes,
-    campaign.triggerOnFirstUnlock,
-    campaign.dailyMission,
-  ]);
 
   useEffect(() => {
     const unsubT = FirebaseService.subscribeCampaignTesters(campaign.id, setTesters);
@@ -399,6 +380,19 @@ const CampaignAccordionItem: React.FC<{
       ToastAndroid.show(`Copied ${campaign.inviteCode}`, ToastAndroid.SHORT);
     }
     setTimeout(() => setCopiedCode(false), 2000);
+  };
+
+  const pendingTodayCount = Math.max(0, activeTesters.length - completedToday);
+  const topTesters = [...activeTesters]
+    .sort((a, b) => b.totalCompletedDays - a.totalCompletedDays || b.currentStreak - a.currentStreak)
+    .slice(0, 3);
+
+  const handleCopyNudge = async () => {
+    const msg = `Hey! Quick reminder to open ${campaign.appName} for ${campaign.dailyMinutes} min today in Test Sync so your testing streak stays active.`;
+    await TestSyncNative.copyToClipboard(msg);
+    if (Platform.OS === 'android') {
+      ToastAndroid.show('Reminder message copied!', ToastAndroid.SHORT);
+    }
   };
 
   const handleShareInvite = async () => {
@@ -642,13 +636,22 @@ const CampaignAccordionItem: React.FC<{
                 </TouchableOpacity>
               )}
 
+              {pendingTodayCount > 0 && (
+                <TouchableOpacity
+                  style={styles.nudgeStrip}
+                  activeOpacity={0.75}
+                  onPress={handleCopyNudge}>
+                  <Text style={styles.nudgeStripText}>
+                    {pendingTodayCount} active tester(s) pending today • Tap to copy reminder
+                  </Text>
+                </TouchableOpacity>
+              )}
+
               <View style={styles.actionRow}>
                 <TouchableOpacity
                   style={styles.secondaryBtn}
-                  onPress={() => setEditingSettings(v => !v)}>
-                  <Text style={styles.secondaryBtnText}>
-                    {editingSettings ? 'Cancel' : 'Edit Rules'}
-                  </Text>
+                  onPress={onEditRules}>
+                  <Text style={styles.secondaryBtnText}>Edit Rules</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={styles.secondaryBtn}
@@ -661,118 +664,32 @@ const CampaignAccordionItem: React.FC<{
                   <Text style={styles.deleteBtnText}>Delete</Text>
                 </TouchableOpacity>
               </View>
-
-              {editingSettings && (
-                <View style={styles.editBox}>
-                  <View style={styles.ruleHintBox}>
-                    <Text style={styles.ruleHintText}>
-                      After{' '}
-                      <Text style={styles.ruleHintStrong}>
-                        {formatTimeHM(
-                          to24Hour(editHour12, editPeriod),
-                          Math.max(0, Math.min(59, Number(editMinute) || 0)),
-                        )}
-                      </Text>
-                      , if a tester has not used{' '}
-                      <Text style={styles.ruleHintStrong}>{campaign.appName}</Text> for at
-                      least{' '}
-                      <Text style={styles.ruleHintStrong}>
-                        {Math.max(1, Number(editMinutesPerDay) || 2)} min
-                      </Text>
-                      , opening any other app will show the block screen until they test{' '}
-                      {campaign.appName}.
-                    </Text>
-                  </View>
-                  <View style={styles.twoCol}>
-                    <View style={{flex: 0.9}}>
-                      <Text style={styles.label}>Hour</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={editHour12}
-                        onChangeText={t => setEditHour12(sanitizeHour12(t))}
-                        onBlur={() =>
-                          setEditHour12(v =>
-                            String(Math.max(1, Math.min(12, Number(v) || 12))),
-                          )
-                        }
-                        keyboardType="number-pad"
-                        maxLength={2}
-                      />
-                    </View>
-                    <View style={{flex: 0.9}}>
-                      <Text style={styles.label}>Min</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={editMinute}
-                        onChangeText={t => setEditMinute(sanitizeMinute(t))}
-                        onBlur={() =>
-                          setEditMinute(v =>
-                            String(Math.max(0, Math.min(59, Number(v) || 0))).padStart(
-                              2,
-                              '0',
-                            ),
-                          )
-                        }
-                        keyboardType="number-pad"
-                        maxLength={2}
-                      />
-                    </View>
-                    <View style={{flex: 1}}>
-                      <Text style={styles.label}>AM / PM</Text>
-                      <TouchableOpacity
-                        style={[styles.ampmBtn, styles.ampmBtnActive]}
-                        onPress={() =>
-                          setEditPeriod(p => (p === 'AM' ? 'PM' : 'AM'))
-                        }>
-                        <Text style={[styles.ampmText, styles.ampmTextActive]}>
-                          {editPeriod} ⇄
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                    <View style={{flex: 1}}>
-                      <Text style={styles.label}>Min/day</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={editMinutesPerDay}
-                        onChangeText={setEditMinutesPerDay}
-                        keyboardType="number-pad"
-                      />
-                    </View>
-                  </View>
-
-                  <View style={styles.switchRow}>
-                    <Text style={styles.switchLabel}>Trigger on first unlock</Text>
-                    <Switch
-                      value={editFirstUnlock}
-                      onValueChange={setEditFirstUnlock}
-                      trackColor={{false: '#CBD5E1', true: '#93C5FD'}}
-                      thumbColor={editFirstUnlock ? colors.primary : '#64748B'}
-                    />
-                  </View>
-
-                  <TextInput
-                    style={[styles.input, {marginTop: 6}]}
-                    placeholder="Daily task"
-                    placeholderTextColor={colors.textSubtle}
-                    value={editMission}
-                    onChangeText={setEditMission}
-                  />
-
-                  <TouchableOpacity
-                    style={styles.primaryBtn}
-                    onPress={handleSaveSettings}
-                    disabled={savingSettings}>
-                    <Text style={styles.primaryBtnText}>
-                      {savingSettings ? 'Saving...' : 'Save Changes'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-              )}
             </View>
           )}
 
           {innerTab === 'testers' && (
             <View>
+              {topTesters.length > 0 && (
+                <View style={styles.leaderBox}>
+                  <Text style={styles.leaderTitle}>Top Testers</Text>
+                  <View style={styles.leaderRow}>
+                    {topTesters.map((t, idx) => (
+                      <TouchableOpacity
+                        key={t.uid}
+                        style={styles.leaderChip}
+                        onPress={() => onOpenTester(t, feedback)}>
+                        <Text style={styles.leaderRank}>#{idx + 1}</Text>
+                        <Text style={styles.leaderName} numberOfLines={1}>
+                          {t.displayName}
+                        </Text>
+                        <Text style={styles.leaderSub}>
+                          {t.totalCompletedDays}d • {t.currentStreak}d streak
+                        </Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+              )}
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
@@ -1296,6 +1213,41 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   alertStripText: {color: '#92400E', fontSize: 12, fontWeight: '700'},
+  nudgeStrip: {
+    backgroundColor: colors.primarySoft,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginBottom: 10,
+  },
+  nudgeStripText: {color: colors.primary, fontSize: 12, fontWeight: '700'},
+  leaderBox: {
+    backgroundColor: colors.bg,
+    borderRadius: 12,
+    padding: 10,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  leaderTitle: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    marginBottom: 7,
+  },
+  leaderRow: {flexDirection: 'row', gap: 8},
+  leaderChip: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    borderRadius: 9,
+    padding: 8,
+    borderWidth: 1,
+    borderColor: colors.borderSubtle,
+  },
+  leaderRank: {color: colors.primary, fontSize: 11, fontWeight: '800'},
+  leaderName: {color: colors.text, fontSize: 12.5, fontWeight: '700', marginTop: 2},
+  leaderSub: {color: colors.textMuted, fontSize: 10.5, marginTop: 2},
   actionRow: {flexDirection: 'row', gap: 8},
   secondaryBtn: {
     flex: 1,

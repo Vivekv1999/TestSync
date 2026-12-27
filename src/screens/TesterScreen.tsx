@@ -141,7 +141,10 @@ export const TesterScreen: React.FC = () => {
     joinedCampaigns.length > 0 && doneCount === joinedCampaigns.length;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled">
       {joinedCampaigns.length > 0 && (
         <View
           style={[

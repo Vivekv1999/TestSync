@@ -1,6 +1,8 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
+  BackHandler,
+  KeyboardAvoidingView,
   Platform,
   StatusBar,
   StyleSheet,
@@ -23,7 +25,6 @@ import {DialogProvider} from './components/AppDialog';
 import {LaunchIllustration} from './components/LaunchIllustration';
 import {AuthScreen} from './screens/AuthScreen';
 import {OnboardingScreen} from './screens/OnboardingScreen';
-import {RoleSelectScreen} from './screens/RoleSelectScreen';
 import {TesterScreen} from './screens/TesterScreen';
 import {AdminScreen} from './screens/AdminScreen';
 import {ActivityFeedScreen} from './screens/ActivityFeedScreen';
@@ -47,6 +48,55 @@ const MainShell: React.FC = () => {
   const [tab, setTab] = useState<TabKey | null>(null);
   const [onboardingChecked, setOnboardingChecked] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const prevGrantedRef = useRef(allCorePermissionsGranted);
+
+  useEffect(() => {
+    if (!user) {
+      setTab(null);
+    }
+  }, [user]);
+
+  const effectiveRole = role ?? (canSwitchToDeveloper ? 'developer' : 'tester');
+
+  useEffect(() => {
+    if (!prevGrantedRef.current && allCorePermissionsGranted && user) {
+      setTab(canSwitchToDeveloper && effectiveRole === 'developer' ? 'developer' : 'tester');
+    }
+    prevGrantedRef.current = allCorePermissionsGranted;
+  }, [allCorePermissionsGranted, user, effectiveRole, canSwitchToDeveloper]);
+
+  const defaultHomeTab: TabKey = !allCorePermissionsGranted
+    ? 'permissions'
+    : canSwitchToDeveloper && effectiveRole === 'developer'
+    ? 'developer'
+    : 'tester';
+
+  const activeTab: TabKey =
+    tab === 'profile' || tab === 'permissions' || tab === 'activity'
+      ? tab
+      : tab ?? defaultHomeTab;
+
+  useEffect(() => {
+    if (!user) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const homeTab: TabKey =
+        canSwitchToDeveloper && effectiveRole === 'developer' ? 'developer' : 'tester';
+      if (
+        activeTab === 'profile' ||
+        activeTab === 'activity' ||
+        activeTab === 'permissions'
+      ) {
+        setTab(homeTab);
+        return true;
+      }
+      if (canSwitchToDeveloper && effectiveRole === 'developer' && activeTab !== 'developer') {
+        setTab('developer');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [user, effectiveRole, activeTab, canSwitchToDeveloper]);
 
   useEffect(() => {
     AsyncStorage.getItem(ONBOARDING_KEY)
@@ -89,17 +139,6 @@ const MainShell: React.FC = () => {
   if (!user) {
     return <AuthScreen />;
   }
-
-  if (!role) {
-    return <RoleSelectScreen />;
-  }
-
-  const activeTab: TabKey =
-    tab === 'profile' || tab === 'permissions' || tab === 'activity'
-      ? tab
-      : canSwitchToDeveloper
-      ? tab ?? (role === 'developer' ? 'developer' : 'tester')
-      : 'tester';
 
   const initials = (user.displayName || user.email || 'U')
     .trim()
@@ -154,7 +193,9 @@ const MainShell: React.FC = () => {
         </View>
       </View>
 
-      <View style={styles.body}>
+      <KeyboardAvoidingView
+        style={styles.body}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         {activeTab === 'tester' && <TesterScreen />}
         {activeTab === 'developer' && canSwitchToDeveloper && <AdminScreen />}
         {activeTab === 'activity' && canSwitchToDeveloper && (
@@ -168,18 +209,9 @@ const MainShell: React.FC = () => {
             onOpenPermissions={() => setTab('permissions')}
           />
         )}
-      </View>
+      </KeyboardAvoidingView>
 
       <View style={styles.tabBar}>
-        <TabButton
-          icon="tester"
-          label="My Test"
-          active={activeTab === 'tester'}
-          onPress={() => {
-            setRole('tester');
-            setTab('tester');
-          }}
-        />
         {canSwitchToDeveloper && (
           <TabButton
             icon="developer"
@@ -191,6 +223,15 @@ const MainShell: React.FC = () => {
             }}
           />
         )}
+        <TabButton
+          icon="tester"
+          label="My Test"
+          active={activeTab === 'tester'}
+          onPress={() => {
+            setRole('tester');
+            setTab('tester');
+          }}
+        />
         <TabButton
           icon="permissions"
           label="Permissions"

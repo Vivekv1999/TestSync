@@ -147,7 +147,10 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = ({
   const accountRoleLabel = canSwitchToDeveloper ? 'Developer' : 'Tester';
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled">
       {/* User Identity Card */}
       <View style={styles.profileCard}>
         <View style={styles.avatar}>

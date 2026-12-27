@@ -89,9 +89,11 @@ export const AuthScreen: React.FC = () => {
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <KeyboardAvoidingView
         style={styles.container}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <StatusBar barStyle="dark-content" backgroundColor={colors.bg} />
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled">
           <View style={styles.brandBox}>
             <View style={styles.brandMark}>
               <Text style={styles.brandMarkText}>TS</Text>

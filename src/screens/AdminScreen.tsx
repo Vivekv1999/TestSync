@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {
   Animated,
+  BackHandler,
   Easing,
   LayoutAnimation,
   Platform,
@@ -109,6 +110,29 @@ export const AdminScreen: React.FC = () => {
     return () => loop.stop();
   }, [ownedCampaigns.length, floatAnim]);
 
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (editingCampaign) {
+        setEditingCampaign(null);
+        return true;
+      }
+      if (detailTester) {
+        setDetailTester(null);
+        return true;
+      }
+      if (reportData) {
+        setReportData(null);
+        return true;
+      }
+      if (showCreateScreen) {
+        setShowCreateScreen(false);
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [editingCampaign, detailTester, reportData, showCreateScreen]);
+
   if (editingCampaign) {
     return (
       <EditCampaignScreen
@@ -212,7 +236,10 @@ export const AdminScreen: React.FC = () => {
   );
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled">
       <View style={styles.topHeaderRow}>
         <View>
           <Text style={styles.heading}>Campaigns</Text>

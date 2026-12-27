@@ -30,7 +30,7 @@ const ITEMS: PermItem[] = [
   {
     key: 'overlay',
     title: 'Display Over Other Apps',
-    subtitle: 'Shows the reminder & lock screen when due',
+    subtitle: 'Select Test Sync in the list and turn Allow ON',
     actionLabel: 'Enable Overlay',
     symbol: '◫',
   },

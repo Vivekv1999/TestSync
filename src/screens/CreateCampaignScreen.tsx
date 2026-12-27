@@ -130,7 +130,8 @@ export const CreateCampaignScreen: React.FC<CreateCampaignScreenProps> = ({
     <ScrollView
       ref={scrollRef}
       style={styles.container}
-      contentContainerStyle={styles.content}>
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled">
       <View style={styles.headerRow}>
         <TouchableOpacity style={styles.backBtn} onPress={onCancel}>
           <Text style={styles.backBtnText}>← Back</Text>

@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,15 +11,15 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
-import {useApp} from '../context/AppContext';
-import {useDialog} from '../components/AppDialog';
-import {AccountType} from '../types/models';
-import {colors, shadows} from '../theme/colors';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useApp } from '../context/AppContext';
+import { useDialog } from '../components/AppDialog';
+import { AccountType } from '../types/models';
+import { colors, shadows } from '../theme/colors';
 
 export const AuthScreen: React.FC = () => {
-  const {signIn, signUp} = useApp();
-  const {showDialog} = useDialog();
+  const { signIn, signUp } = useApp();
+  const { showDialog } = useDialog();
   const [isRegister, setIsRegister] = useState(false);
   const [displayName, setDisplayName] = useState('');
   const [email, setEmail] = useState('');
@@ -66,11 +66,11 @@ export const AuthScreen: React.FC = () => {
         showDialog({
           title: 'Account Not Found',
           message:
-            'No account matched that email/password. If this is your first time, tap "Create Account" below.',
+            'No account matched that email/password. Switch to Create Account to register.',
           tone: 'warning',
           buttons: [
-            {text: 'Try Again', style: 'cancel'},
-            {text: 'Create Account', onPress: () => setIsRegister(true)},
+            { text: 'Try Again', style: 'cancel' },
+            { text: 'Create Account', onPress: () => setIsRegister(true) },
           ],
         });
       } else {
@@ -91,173 +91,171 @@ export const AuthScreen: React.FC = () => {
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <StatusBar barStyle="dark-content" backgroundColor={colors.bg} />
-      <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.brandBox}>
-          <View style={styles.brandMark}>
-            <Text style={styles.brandMarkText}>TS</Text>
-          </View>
-          <Text style={styles.title}>Test Sync</Text>
-          <Text style={styles.subtitle}>
-            Closed beta tracker for Android teams and testers.
-          </Text>
-        </View>
-
-        <View style={styles.card}>
-          <View style={styles.authTabRow}>
-            <TouchableOpacity
-              style={[styles.authTab, !isRegister && styles.authTabActive]}
-              onPress={() => {
-                setIsRegister(false);
-                setSubmitted(false);
-              }}>
-              <Text style={[styles.authTabText, !isRegister && styles.authTabTextActive]}>
-                Sign In
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.authTab, isRegister && styles.authTabActive]}
-              onPress={() => {
-                setIsRegister(true);
-                setSubmitted(false);
-              }}>
-              <Text style={[styles.authTabText, isRegister && styles.authTabTextActive]}>
-                Create Account
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {isRegister && (
-            <>
-              <View style={styles.field}>
-                <Text style={styles.label}>Name *</Text>
-                <TextInput
-                  style={[styles.input, !!nameError && styles.inputError]}
-                  placeholder="Your name"
-                  placeholderTextColor={colors.textSubtle}
-                  value={displayName}
-                  onChangeText={setDisplayName}
-                  autoCapitalize="words"
-                />
-                {!!nameError && <Text style={styles.errorText}>{nameError}</Text>}
-              </View>
-
-              <View style={styles.field}>
-                <Text style={styles.label}>I am registering as *</Text>
-                <View style={styles.roleRow}>
-                  <TouchableOpacity
-                    style={[
-                      styles.roleOption,
-                      accountType === 'tester' && styles.roleOptionActive,
-                      !!roleError && styles.inputError,
-                    ]}
-                    onPress={() => setAccountType('tester')}>
-                    <Text
-                      style={[
-                        styles.roleOptionTitle,
-                        accountType === 'tester' && styles.roleOptionTitleActive,
-                      ]}>
-                      Tester
-                    </Text>
-                    <Text style={styles.roleOptionSub}>Test apps (14 days)</Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.roleOption,
-                      accountType === 'developer' && styles.roleOptionActive,
-                      !!roleError && styles.inputError,
-                    ]}
-                    onPress={() => setAccountType('developer')}>
-                    <Text
-                      style={[
-                        styles.roleOptionTitle,
-                        accountType === 'developer' && styles.roleOptionTitleActive,
-                      ]}>
-                      Developer
-                    </Text>
-                    <Text style={styles.roleOptionSub}>Publish & also test</Text>
-                  </TouchableOpacity>
-                </View>
-                {!!roleError && <Text style={styles.errorText}>{roleError}</Text>}
-              </View>
-            </>
-          )}
-
-          <View style={styles.field}>
-            <Text style={styles.label}>Email *</Text>
-            <TextInput
-              style={[styles.input, !!emailError && styles.inputError]}
-              placeholder="you@example.com"
-              placeholderTextColor={colors.textSubtle}
-              value={email}
-              onChangeText={setEmail}
-              keyboardType="email-address"
-              autoCapitalize="none"
-            />
-            {!!emailError && <Text style={styles.errorText}>{emailError}</Text>}
-          </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>Password *</Text>
-            <TextInput
-              style={[styles.input, !!passwordError && styles.inputError]}
-              placeholder="Minimum 6 characters"
-              placeholderTextColor={colors.textSubtle}
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry
-            />
-            {!!passwordError && (
-              <Text style={styles.errorText}>{passwordError}</Text>
-            )}
-          </View>
-
-          <TouchableOpacity
-            style={styles.primaryBtn}
-            onPress={handleSubmit}
-            disabled={busy}>
-            {busy ? (
-              <ActivityIndicator color="#FFFFFF" />
-            ) : (
-              <Text style={styles.primaryBtnText}>
-                {isRegister ? 'Create Account' : 'Sign In'}
-              </Text>
-            )}
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.switchBtn}
-            onPress={() => setIsRegister(v => !v)}>
-            <Text style={styles.switchText}>
-              {isRegister
-                ? 'Already have an account? Sign in'
-                : "Don't have an account? Sign up"}
+        <ScrollView contentContainerStyle={styles.scroll}>
+          <View style={styles.brandBox}>
+            <View style={styles.brandMark}>
+              <Text style={styles.brandMarkText}>TS</Text>
+            </View>
+            <Text style={styles.title}>Test Sync</Text>
+            <Text style={styles.subtitle}>
+              Closed beta tracker for Android teams and testers.
             </Text>
-          </TouchableOpacity>
-        </View>
-      </ScrollView>
+          </View>
+
+          <View style={styles.card}>
+            <View style={styles.authTabRow}>
+              <TouchableOpacity
+                style={[styles.authTab, !isRegister && styles.authTabActive]}
+                onPress={() => {
+                  setIsRegister(false);
+                  setSubmitted(false);
+                }}>
+                <Text
+                  style={[
+                    styles.authTabText,
+                    !isRegister && styles.authTabTextActive,
+                  ]}>
+                  Sign In
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.authTab, isRegister && styles.authTabActive]}
+                onPress={() => {
+                  setIsRegister(true);
+                  setSubmitted(false);
+                }}>
+                <Text
+                  style={[
+                    styles.authTabText,
+                    isRegister && styles.authTabTextActive,
+                  ]}>
+                  Create Account
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {isRegister && (
+              <>
+                <View style={styles.field}>
+                  <Text style={styles.label}>Name *</Text>
+                  <TextInput
+                    style={[styles.input, !!nameError && styles.inputError]}
+                    placeholder="Your name"
+                    placeholderTextColor={colors.textSubtle}
+                    value={displayName}
+                    onChangeText={setDisplayName}
+                    autoCapitalize="words"
+                  />
+                  {!!nameError && <Text style={styles.errorText}>{nameError}</Text>}
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={styles.label}>I am registering as *</Text>
+                  <View style={styles.roleRow}>
+                    <TouchableOpacity
+                      style={[
+                        styles.roleOption,
+                        accountType === 'tester' && styles.roleOptionActive,
+                        !!roleError && styles.inputError,
+                      ]}
+                      onPress={() => setAccountType('tester')}>
+                      <Text
+                        style={[
+                          styles.roleOptionTitle,
+                          accountType === 'tester' && styles.roleOptionTitleActive,
+                        ]}>
+                        Tester
+                      </Text>
+                      <Text style={styles.roleOptionSub}>Test apps (14 days)</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[
+                        styles.roleOption,
+                        accountType === 'developer' && styles.roleOptionActive,
+                        !!roleError && styles.inputError,
+                      ]}
+                      onPress={() => setAccountType('developer')}>
+                      <Text
+                        style={[
+                          styles.roleOptionTitle,
+                          accountType === 'developer' && styles.roleOptionTitleActive,
+                        ]}>
+                        Developer
+                      </Text>
+                      <Text style={styles.roleOptionSub}>Publish & also test</Text>
+                    </TouchableOpacity>
+                  </View>
+                  {!!roleError && <Text style={styles.errorText}>{roleError}</Text>}
+                </View>
+              </>
+            )}
+
+            <View style={styles.field}>
+              <Text style={styles.label}>Email *</Text>
+              <TextInput
+                style={[styles.input, !!emailError && styles.inputError]}
+                placeholder="you@example.com"
+                placeholderTextColor={colors.textSubtle}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+              />
+              {!!emailError && <Text style={styles.errorText}>{emailError}</Text>}
+            </View>
+
+            <View style={styles.field}>
+              <Text style={styles.label}>Password *</Text>
+              <TextInput
+                style={[styles.input, !!passwordError && styles.inputError]}
+                placeholder="Minimum 6 characters"
+                placeholderTextColor={colors.textSubtle}
+                value={password}
+                onChangeText={setPassword}
+                secureTextEntry
+              />
+              {!!passwordError && (
+                <Text style={styles.errorText}>{passwordError}</Text>
+              )}
+            </View>
+
+            <TouchableOpacity
+              style={styles.primaryBtn}
+              onPress={handleSubmit}
+              disabled={busy}>
+              {busy ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.primaryBtnText}>
+                  {isRegister ? 'Create Account' : 'Sign In'}
+                </Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {flex: 1, backgroundColor: colors.bg},
-  scroll: {flexGrow: 1, justifyContent: 'center', padding: 20},
-  brandBox: {marginBottom: 22},
+  container: { flex: 1, backgroundColor: colors.bg },
+  scroll: { flexGrow: 1, justifyContent: 'center', padding: 20 },
+  brandBox: { marginBottom: 22 },
   brandMark: {
     width: 44,
     height: 44,
     borderRadius: 13,
-    backgroundColor: colors.surfaceDark,
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 12,
     ...shadows.card,
   },
-  brandMarkText: {color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: 0.6},
-  title: {color: colors.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5},
-  subtitle: {color: colors.textMuted, fontSize: 14, marginTop: 4, lineHeight: 20},
+  brandMarkText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', letterSpacing: 0.6 },
+  title: { color: colors.text, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
+  subtitle: { color: colors.textMuted, fontSize: 14, marginTop: 4, lineHeight: 20 },
   card: {
     backgroundColor: colors.surface,
     borderRadius: 18,
@@ -265,12 +263,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     ...shadows.elevated,
-  },
-  cardTitle: {
-    color: colors.text,
-    fontSize: 19,
-    fontWeight: '700',
-    marginBottom: 16,
   },
   authTabRow: {
     flexDirection: 'row',
@@ -287,11 +279,11 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     alignItems: 'center',
   },
-  authTabActive: {backgroundColor: colors.primary},
-  authTabText: {color: colors.textMuted, fontSize: 13.5, fontWeight: '700'},
-  authTabTextActive: {color: '#FFFFFF'},
-  field: {marginBottom: 14},
-  label: {color: colors.textMuted, fontSize: 12.5, fontWeight: '600', marginBottom: 6},
+  authTabActive: { backgroundColor: colors.primary },
+  authTabText: { color: colors.textMuted, fontSize: 13.5, fontWeight: '700' },
+  authTabTextActive: { color: '#FFFFFF' },
+  field: { marginBottom: 14 },
+  label: { color: colors.textMuted, fontSize: 12.5, fontWeight: '600', marginBottom: 6 },
   input: {
     backgroundColor: colors.bg,
     color: colors.text,
@@ -319,10 +311,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 6,
   },
-  primaryBtnText: {color: '#FFFFFF', fontSize: 15, fontWeight: '700'},
-  switchBtn: {paddingTop: 14, paddingBottom: 4, alignItems: 'center'},
-  switchText: {color: colors.primary, fontSize: 13.5, fontWeight: '600'},
-  roleRow: {flexDirection: 'row', gap: 10},
+  primaryBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  roleRow: { flexDirection: 'row', gap: 10 },
   roleOption: {
     flex: 1,
     backgroundColor: colors.bg,
@@ -335,7 +325,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySoft,
     borderColor: colors.primary,
   },
-  roleOptionTitle: {color: colors.text, fontSize: 14, fontWeight: '700'},
-  roleOptionTitleActive: {color: colors.primary},
-  roleOptionSub: {color: colors.textSubtle, fontSize: 11.5, marginTop: 2},
+  roleOptionTitle: { color: colors.text, fontSize: 14, fontWeight: '700' },
+  roleOptionTitleActive: { color: colors.primary },
+  roleOptionSub: { color: colors.textSubtle, fontSize: 11.5, marginTop: 2 },
 });

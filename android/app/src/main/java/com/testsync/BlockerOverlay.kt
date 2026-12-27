@@ -173,7 +173,11 @@ class BlockerOverlay(
         progressBar?.progress = percent
         progressLabel?.text = "${rule.appName}: ${formatDuration(usedMs)} / ${formatDuration(targetMs)}"
 
-        openTargetButton?.text = "Open ${rule.appName}"
+        openTargetButton?.text = if (snapshot.targetInstalled) {
+            "Open ${rule.appName}"
+        } else {
+            "Install ${rule.appName} on Play Store"
+        }
 
         val canSkip = !isStrict && !snapshot.skipUsedToday
         skipButton?.visibility = if (canSkip) View.VISIBLE else View.GONE
